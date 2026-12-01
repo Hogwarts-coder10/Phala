@@ -7,7 +7,7 @@
 **Domain:** Reinforcement Learning  
 **Architecture:** Hybrid Python + C++  
 **C++ Standard:** C++20  
-**License:** GNU GPL-3.0-or-later  
+**License:** GNU GPL-3.0-only  
 **Development Strategy:** Classical RL first, Deep RL second
 
 ---
@@ -92,7 +92,7 @@ The following decisions are finalized and must not be changed without explicit a
 | Environment strategy | Native implementations |
 | Testing — C++ | GoogleTest |
 | Testing — Python | pytest |
-| License | GNU GPL-3.0-or-later |
+| License | GNU GPL-3.0-only |
 
 ## 2.1 Language Responsibilities
 
@@ -569,7 +569,7 @@ Tasks:
 - Integrate nanobind.
 - Configure scikit-build-core.
 - Create the Python package skeleton.
-- Add the GPL-3.0-or-later license.
+- Add the GPL-3.0-only license.
 - Create initial documentation.
 - Configure GoogleTest and pytest.
 - Establish CI.
@@ -1167,7 +1167,7 @@ Avoid comparing implementations under unfair or inconsistent conditions.
 
 SPDX identifier:
 
-`GPL-3.0-or-later`
+`GPL-3.0-only`
 
 Official license:
 
@@ -1183,10 +1183,10 @@ The intention is to prevent proprietary distributed derivatives from taking impr
 
 ## 11.3 Licensing Requirements
 
-- Main project: GPL-3.0-or-later.
-- C++ core: GPL-3.0-or-later.
-- Python package: GPL-3.0-or-later.
-- Bindings: GPL-3.0-or-later.
+- Main project: GPL-3.0-only.
+- C++ core: GPL-3.0-only.
+- Python package: GPL-3.0-only.
+- Bindings: GPL-3.0-only.
 - Documentation licensing: decide separately.
 - Third-party dependencies retain their original licenses.
 - Preserve required copyright and attribution notices.
@@ -1228,7 +1228,7 @@ Potential ADRs:
 - Why nanobind?
 - Why NumPy?
 - Why native environments?
-- Why GPL-3.0-or-later?
+- Why GPL-3.0-only?
 - Randomness architecture.
 - C++/Python ownership and memory boundary.
 - Public API stability.
@@ -1334,7 +1334,7 @@ Do not silently change:
 - scikit-build-core.
 - Native environments.
 - Classical RL before Deep RL.
-- GPL-3.0-or-later.
+- GPL-3.0-only.
 
 If a decision appears problematic, explain the issue, alternatives, and consequences before proposing a change.
 

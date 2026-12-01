@@ -36,7 +36,7 @@ target_include_directories(phala_core
 target_compile_options(phala_core
     PRIVATE
         $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic>
-        $<$<CXX_COMPILER_ID:MSVC>:/W4>
+        $<$<CXX_COMPILER_ID:MSVC>:/W4 /Zc:__cplusplus>
 )
 
 # ------------------------------------------------------------------------------
@@ -75,7 +75,7 @@ if(PHALA_BUILD_TESTS)
     target_compile_options(test_core
         PRIVATE
             $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic>
-            $<$<CXX_COMPILER_ID:MSVC>:/W4>
+            $<$<CXX_COMPILER_ID:MSVC>:/W4 /Zc:__cplusplus>
     )
 
     include(GoogleTest)
@@ -114,7 +114,7 @@ if(PHALA_BUILD_PYTHON)
     target_compile_options(_core
         PRIVATE
             $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-Wall -Wextra -Wpedantic>
-            $<$<CXX_COMPILER_ID:MSVC>:/W4>
+            $<$<CXX_COMPILER_ID:MSVC>:/W4 /Zc:__cplusplus>
     )
 
     install(TARGETS _core LIBRARY DESTINATION phala)

@@ -30,7 +30,7 @@ Classical RL must be completed before Deep RL implementation begins.
 | Python packaging | scikit-build-core |
 | Environment strategy | Native implementation |
 | Initial scope | Classical RL |
-| License | GNU GPL-3.0-or-later |
+| License | GNU GPL-3.0-only |
 
 ## Architectural Principles
 
@@ -57,7 +57,7 @@ Classical RL must be completed before Deep RL implementation begins.
 
 - [ ] Create GitHub repository.
 - [ ] Establish repository structure.
-- [ ] Add GPL-3.0-or-later LICENSE.
+- [ ] Add GPL-3.0-only LICENSE.
 - [ ] Create README.md.
 - [ ] Create ARCHITECTURE.md.
 - [ ] Create ROADMAP.md.
@@ -999,7 +999,7 @@ It is complete when:
 8. Minimal dependencies.
 9. No premature abstractions.
 10. No unsupported performance claims.
-11. GPL-3.0-or-later.
+11. GPL-3.0-only.
 12. Build incrementally and document decisions.
 
 ---
@@ -1031,7 +1031,7 @@ reproducibility, and carefully measured acceleration.
 
 Its future direction is Deep Reinforcement Learning.
 
-It is released under GNU GPL-3.0-or-later, with the intention
+It is released under GNU GPL-3.0-only, with the intention
 that improvements to distributed derivatives remain open
 and accessible to the community.
 
