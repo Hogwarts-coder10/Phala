@@ -19,3 +19,15 @@ cmake -S . -B build-cpp -DPHALA_BUILD_PYTHON=OFF -DPHALA_BUILD_TESTS=ON
 cmake --build build-cpp
 ctest --test-dir build-cpp --output-on-failure
 ```
+### Python Package & Test Suite
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -e ".[dev]"
+pytest
+```
+
+## License
+
+This project is licensed under [GNU General Public License v3.0](LICENSE)
