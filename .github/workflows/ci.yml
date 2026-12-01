@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  cpp-standalone:
+    name: C++20 Core & GoogleTest (No Python)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Configure CMake (PHALA_BUILD_PYTHON=OFF)
+        run: >
+          cmake -S . -B build-cpp
+          -DCMAKE_BUILD_TYPE=Release
+          -DPHALA_BUILD_PYTHON=OFF
+          -DPHALA_BUILD_TESTS=ON
+
+      - name: Build C++ targets
+        run: cmake --build build-cpp --parallel
+
+      - name: Run GoogleTest suite
+        run: ctest --test-dir build-cpp --output-on-failure
+
+      - name: Verify phala_core has no Python symbols
+        run: |
+          if nm -C build-cpp/libphala_core.a | grep -E "Py_|nanobind"; then
+            echo "ERROR: Python or nanobind symbols detected in libphala_core.a"
+            exit 1
+          fi
+
+  python-package:
+    name: Python ${{ matrix.python-version }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and dev dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev]"
+
+      - name: Run pytest suite
+        run: pytest
