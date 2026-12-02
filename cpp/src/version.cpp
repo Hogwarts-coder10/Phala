@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 V SS Karthik
 
-#include "phala/version.hpp"
+#include "phala/core/version.hpp"
 
 namespace phala {
 
