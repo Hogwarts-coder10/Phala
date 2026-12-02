@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-only
+# SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 V SS Karthik
 
 """M0 smoke tests verifying Python packaging and C++20 nanobind integration."""

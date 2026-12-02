@@ -1,13 +1,13 @@
 
 # Phala — Project Blueprint
 
-> Build openly. Improve collectively. Keep improvements open.
+> *Build openly. Understand deeply. Embed anywhere.*
 
 **Project:** Phala  
 **Domain:** Reinforcement Learning  
 **Architecture:** Hybrid Python + C++  
 **C++ Standard:** C++20  
-**License:** GNU GPL-3.0-only  
+**License:** Apache-2.0  
 **Development Strategy:** Classical RL first, Deep RL second
 
 ---
@@ -81,18 +81,18 @@ After the classical foundation is stable:
 
 The following decisions are finalized and must not be changed without explicit architectural justification and approval.
 
-| Component | Technology |
-|---|---|
-| Primary language | Python |
-| Systems language | C++20 |
-| Numerical backend | NumPy |
-| C++/Python bindings | nanobind |
-| Build system | CMake |
-| Python packaging | scikit-build-core |
+| Component            | Technology             |
+| -------------------- | ---------------------- |
+| Primary language     | Python                 |
+| Systems language     | C++20                  |
+| Numerical backend    | NumPy                  |
+| C++/Python bindings  | nanobind               |
+| Build system         | CMake                  |
+| Python packaging     | scikit-build-core      |
 | Environment strategy | Native implementations |
-| Testing — C++ | GoogleTest |
-| Testing — Python | pytest |
-| License | GNU GPL-3.0-only |
+| Testing — C++        | GoogleTest             |
+| Testing — Python     | pytest                 |
+| License              | Apache-2.0             |
 
 ## 2.1 Language Responsibilities
 
@@ -569,7 +569,7 @@ Tasks:
 - Integrate nanobind.
 - Configure scikit-build-core.
 - Create the Python package skeleton.
-- Add the GPL-3.0-only license.
+- Add the Apache-2.0 license.
 - Create initial documentation.
 - Configure GoogleTest and pytest.
 - Establish CI.
@@ -1163,39 +1163,35 @@ Avoid comparing implementations under unfair or inconsistent conditions.
 
 ## 11.1 Selected License
 
-**GNU General Public License v3.0 or later**
+**Apache License 2.0**
 
 SPDX identifier:
 
-`GPL-3.0-only`
+`Apache-2.0`
 
 Official license:
 
-https://www.gnu.org/licenses/gpl-3.0.html
+https://www.apache.org/licenses/LICENSE-2.0
 
 ## 11.2 Licensing Motivation
 
-Phala should remain open.
+Phala is designed for broad adoption across research, education, and industry.
 
-If someone improves Phala and distributes a covered derivative, GPL obligations help ensure that the corresponding source and freedoms remain available under the license.
-
-The intention is to prevent proprietary distributed derivatives from taking improvements without respecting the applicable GPL obligations.
+Using Apache-2.0 allows anyone to freely use, modify, and embed Phala in both open-source and proprietary applications—just like NumPy and PyTorch—while encouraging open community contributions and providing an explicit patent grant from contributors to users.
 
 ## 11.3 Licensing Requirements
 
-- Main project: GPL-3.0-only.
-- C++ core: GPL-3.0-only.
-- Python package: GPL-3.0-only.
-- Bindings: GPL-3.0-only.
+- Main project: Apache-2.0.
+- C++ core: Apache-2.0.
+- Python package: Apache-2.0.
+- Bindings: Apache-2.0.
 - Documentation licensing: decide separately.
 - Third-party dependencies retain their original licenses.
-- Preserve required copyright and attribution notices.
+- Preserve required copyright, license, and `NOTICE` attributions when redistributing.
 - Audit dependency compatibility before distribution.
-- Include the complete GPL license text in `LICENSE`.
+- Include the complete Apache-2.0 license text in `LICENSE`.
 
-Commercial use is permitted under the GPL, subject to its terms.
-
-Private use does not automatically require publishing modifications.
+Commercial use, modification, distribution, and proprietary embedding are permitted under Apache-2.0, subject to its attribution and notice conditions.
 
 Seek appropriate legal review for complex distribution and dependency questions.
 
@@ -1228,7 +1224,7 @@ Potential ADRs:
 - Why nanobind?
 - Why NumPy?
 - Why native environments?
-- Why GPL-3.0-only?
+- Why Apache-2.0?
 - Randomness architecture.
 - C++/Python ownership and memory boundary.
 - Public API stability.
@@ -1334,7 +1330,7 @@ Do not silently change:
 - scikit-build-core.
 - Native environments.
 - Classical RL before Deep RL.
-- GPL-3.0-only.
+- Apache-2.0.
 
 If a decision appears problematic, explain the issue, alternatives, and consequences before proposing a change.
 

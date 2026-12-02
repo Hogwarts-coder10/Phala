@@ -10,7 +10,7 @@ Before opening a pull request, please ensure your contribution respects Phala's 
 2. **Python Reference First:** All RL algorithms must first be implemented in Python using NumPy for readability and mathematical transparency.
 3. **C++20 Core Independence:** `phala_core` must compile cleanly without Python, NumPy, or `nanobind` dependencies.
 4. **Measured Acceleration:** C++ optimizations are introduced only after profiling and benchmarking demonstrate a clear bottleneck in the Python baseline.
-5. **Minimal Dependencies:** Avoid introducing external libraries without explicit architectural justification and GPL-3.0-only license compatibility.
+5. **Minimal Dependencies:** Avoid introducing external libraries without explicit architectural justification and Apache-2.0 license compatibility.
 
 ## Local Development Setup
 
@@ -43,9 +43,10 @@ pytest
 - **Testing:** Every new feature or bug fix must include unit tests. Mathematical algorithms must include analytical or reference validation tests, and stochastic routines must verify deterministic seeding.
 
 
-By contributing to Phala, you agree that your contributions will be licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-only`)**. Include the standard SPDX header at the top of new source files:
+By contributing to Phala, you agree that your contributions will be licensed under the **Apache-2.0 License** 
+Include the standard SPDX header at the top of new source files:
 
 ```
-SPDX-License-Identifier: GPL-3.0-only
+SPDX-License-Identifier: Apache-2.0
 ```
 

@@ -8,7 +8,7 @@
 **Numerical Backend:** NumPy  
 **Bindings:** nanobind  
 **Build System:** CMake  
-**License:** GNU GPL-3.0-only
+**License:** Apache-2.0
 
 ---
 
@@ -95,7 +95,7 @@ The initial architecture does not aim to:
 |Python testing|pytest|
 |Benchmarking|Google Benchmark|
 |Visualization|Matplotlib (optional)|
-|License|GPL-3.0-only|
+|License|Apache-2.0|
 
 ## 2.1 Technology Principles
 
@@ -935,7 +935,7 @@ The following decisions are fixed unless explicitly reviewed and approved by the
     
 9. The C++ core must compile independently of Python.
     
-10. The project uses GNU GPL-3.0-only.
+10. The project uses Apache-2.0.
     
 
 Any proposed architectural change must explain:

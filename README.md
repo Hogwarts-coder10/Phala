@@ -2,7 +2,7 @@
 
 **Phala** is a from-scratch Reinforcement Learning (RL) library combining readable Python algorithms with a C++20 computational core.
 
-> *"Understand the mathematics. Build the machinery. Measure the performance. Share the improvements."*
+> *Build openly. Understand deeply. Embed anywhere.*
 
 ## Architectural Boundaries
 
@@ -30,4 +30,4 @@ pytest
 
 ## License
 
-This project is licensed under [GNU General Public License v3.0](LICENSE)
+This project is licensed under [Apache-2.0 License](LICENSE)
