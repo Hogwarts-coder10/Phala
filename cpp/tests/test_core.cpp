@@ -3,7 +3,7 @@
 
 #include <gtest/gtest.h>
 
-#include "phala/version.hpp"
+#include "phala/core/version.hpp"
 
 TEST(PhalaCoreTest, ReturnsExpectedVersion) {
   EXPECT_EQ(phala::core_version(), "0.1.0");
