@@ -13,6 +13,8 @@
 
 #include "phala/core/types.hpp"
 #include "phala/core/version.hpp"
+#include "phala/dp/dp_types.hpp"
+#include "phala/dp/solvers.hpp"
 #include "phala/env/classic.hpp"
 #include "phala/env/environment.hpp"
 #include "phala/env/space.hpp"
@@ -289,4 +291,110 @@ NB_MODULE(_core, m) {
       .def_prop_ro("cols", &phala::env::CliffWalking::cols)
       .def_prop_ro("mdp", &phala::env::CliffWalking::mdp,
                    nb::rv_policy::reference_internal);
+
+  nb::class_<phala::dp::SolverStatus>(m, "CppSolverStatus")
+      .def_ro("converged", &phala::dp::SolverStatus::converged)
+      .def_ro("iterations", &phala::dp::SolverStatus::iterations)
+      .def_ro("final_bellman_residual",
+              &phala::dp::SolverStatus::final_bellman_residual)
+      .def_ro("residual_history", &phala::dp::SolverStatus::residual_history);
+
+  nb::class_<phala::dp::ActionContribution>(m, "CppActionContribution")
+      .def_ro("next_state", &phala::dp::ActionContribution::next_state)
+      .def_ro("probability", &phala::dp::ActionContribution::probability)
+      .def_ro("reward", &phala::dp::ActionContribution::reward)
+      .def_ro("next_state_value",
+              &phala::dp::ActionContribution::next_state_value)
+      .def_ro("discounted_return",
+              &phala::dp::ActionContribution::discounted_return);
+
+  nb::class_<phala::dp::ActionBreakdown>(m, "CppActionBreakdown")
+      .def_ro("action", &phala::dp::ActionBreakdown::action)
+      .def_ro("q_value", &phala::dp::ActionBreakdown::q_value)
+      .def_ro("advantage", &phala::dp::ActionBreakdown::advantage)
+      .def_ro("policy_prob", &phala::dp::ActionBreakdown::policy_prob)
+      .def_ro("is_optimal", &phala::dp::ActionBreakdown::is_optimal)
+      .def_ro("branches", &phala::dp::ActionBreakdown::branches);
+
+  nb::class_<phala::dp::StateExplanation>(m, "CppStateExplanation")
+      .def_ro("state", &phala::dp::StateExplanation::state)
+      .def_ro("state_value", &phala::dp::StateExplanation::state_value)
+      .def_ro("optimal_action", &phala::dp::StateExplanation::optimal_action)
+      .def_ro("policy_action", &phala::dp::StateExplanation::policy_action)
+      .def_ro("policy_entropy", &phala::dp::StateExplanation::policy_entropy)
+      .def_ro("actions", &phala::dp::StateExplanation::actions)
+      .def_ro("summary", &phala::dp::StateExplanation::summary);
+
+  nb::class_<phala::dp::DpSolution>(m, "CppDpSolution")
+      .def_ro("num_states", &phala::dp::DpSolution::num_states)
+      .def_ro("num_actions", &phala::dp::DpSolution::num_actions)
+      .def_ro("status", &phala::dp::DpSolution::status)
+      .def(
+          "values_view",
+          [](phala::dp::DpSolution &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states);
+            phala::usize shape[1] = {s};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<1>>(
+                self.values.data(), 1, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "q_values_view",
+          [](phala::dp::DpSolution &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states);
+            const phala::usize a = static_cast<phala::usize>(self.num_actions);
+            phala::usize shape[2] = {s, a};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                self.q_values.data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "policy_view",
+          [](phala::dp::DpSolution &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states);
+            phala::usize shape[1] = {s};
+            return nb::ndarray<nb::numpy, const phala::ActionId, nb::ndim<1>>(
+                self.policy.data(), 1, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "policy_probs_view",
+          [](phala::dp::DpSolution &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states);
+            const phala::usize a = static_cast<phala::usize>(self.num_actions);
+            phala::usize shape[2] = {s, a};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                self.policy_probs.data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal);
+
+  m.def(
+      "cpp_evaluate_policy",
+      [](const phala::env::TabularMDP &mdp,
+         const std::vector<phala::Scalar> &policy_probs, phala::Scalar theta,
+         phala::i64 max_iterations) {
+        return phala::dp::evaluate_policy(mdp, policy_probs, theta,
+                                          max_iterations);
+      },
+      "mdp"_a, "policy_probs"_a, "theta"_a = 1e-9, "max_iterations"_a = 10000);
+
+  m.def(
+      "cpp_evaluate_deterministic_policy",
+      [](const phala::env::TabularMDP &mdp,
+         const std::vector<phala::ActionId> &policy, phala::Scalar theta,
+         phala::i64 max_iterations) {
+        return phala::dp::evaluate_deterministic_policy(mdp, policy, theta,
+                                                        max_iterations);
+      },
+      "mdp"_a, "policy"_a, "theta"_a = 1e-9, "max_iterations"_a = 10000);
+
+  m.def("cpp_policy_iteration", &phala::dp::policy_iteration, "mdp"_a,
+        "theta"_a = 1e-9, "max_policy_iterations"_a = 1000,
+        "max_eval_iterations"_a = 10000);
+
+  m.def("cpp_value_iteration", &phala::dp::value_iteration, "mdp"_a,
+        "theta"_a = 1e-9, "max_iterations"_a = 10000);
+
+  m.def("cpp_explain_state", &phala::dp::explain_state, "mdp"_a, "solution"_a,
+        "state"_a, "branch_tol"_a = 1e-12);
 }

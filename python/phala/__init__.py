@@ -10,6 +10,12 @@ from phala.core import (
     StepResult,
     Transition,
 )
+from phala.dp import (
+    BaseDpSolver,
+    PolicyEvaluation,
+    PolicyIteration,
+    ValueIteration,
+)
 from phala.env import (
     Box,
     CliffWalking,
@@ -25,6 +31,7 @@ from phala.env import (
 __version__ = cpp_version()
 
 __all__ = [
+    "BaseDpSolver",
     "Box",
     "CliffWalking",
     "CppRng",
@@ -35,12 +42,15 @@ __all__ = [
     "GridWorld",
     "MdpEnvironment",
     "MultiArmedBandit",
+    "PolicyEvaluation",
+    "PolicyIteration",
     "SeedManager",
     "Space",
     "StepFlags",
     "StepResult",
     "TabularMDP",
     "Transition",
+    "ValueIteration",
     "__version__",
     "core_version",
     "cpp_standard",

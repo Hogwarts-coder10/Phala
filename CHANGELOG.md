@@ -30,3 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Implemented flat-storage `TabularMDP` and `MdpEnvironment` in C++20 (`phala/env/tabular_mdp.hpp`, `cpp/src/env/tabular_mdp.cpp`) with absorbing terminal self-loop validation, `branches()` inspection, and zero-copy `(S, A, S)` NumPy `ndarray` views via `nanobind`.
   - Implemented canonical benchmark environments (`MultiArmedBandit`, `GridWorld`, `FrozenLake`, `CliffWalking`) in C++20 (`phala/env/classic.hpp`, `cpp/src/env/classic.cpp`) and Python (`phala.env.classic`), each exposing exact `TabularMDP` dynamics where applicable.
   - Added GoogleTest (`test_m2_env.cpp`) and `pytest` (`test_m2_env.py`) unit test suites.
+
+  ### Added
+- **M3 — Dynamic Programming Solvers & White-Box Explainability:**
+  - Added C++20 DP result and white-box diagnostic structures (`SolverStatus`, `ActionContribution`, `ActionBreakdown`, `StateExplanation`, `DpSolution`) in `phala/dp/dp_types.hpp`.
+  - Implemented C++20 `evaluate_policy`, `evaluate_deterministic_policy`, `policy_iteration`, `value_iteration`, and `explain_state` in `phala/dp/solvers.hpp` and `cpp/src/dp/solvers.cpp` with cached sparse transition adjacency sweeps.
+  - Exposed DP solvers, `explain_state`, and zero-copy NumPy views (`values_view`, `q_values_view`, `policy_view`, `policy_probs_view`) to `phala._core` via `nanobind`.
+  - Added Python `BaseDpSolver`, `PolicyEvaluation`, `PolicyIteration`, and `ValueIteration` classes in `phala.dp` with `.predict(state)` and `.explain(state)` white-box Bellman diagnostics.
+  - Added GoogleTest (`test_m3_dp.cpp`) and `pytest` (`test_m3_dp.py`) test suites.

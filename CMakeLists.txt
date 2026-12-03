@@ -24,6 +24,7 @@ add_library(phala_core STATIC
     cpp/src/random/rng.cpp
     cpp/src/env/tabular_mdp.cpp
     cpp/src/env/classic.cpp
+    cpp/src/dp/solvers.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -69,6 +70,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_core.cpp
         cpp/tests/test_m1_core.cpp
         cpp/tests/test_m2_env.cpp
+        cpp/tests/test_m3_dp.cpp
     )
 
     target_link_libraries(test_core
