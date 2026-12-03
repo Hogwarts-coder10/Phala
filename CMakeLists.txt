@@ -22,6 +22,8 @@ option(PHALA_BUILD_TESTS "Build C++ unit tests using GoogleTest" ON)
 add_library(phala_core STATIC
     cpp/src/version.cpp
     cpp/src/random/rng.cpp
+    cpp/src/env/tabular_mdp.cpp
+    cpp/src/env/classic.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -66,6 +68,7 @@ if(PHALA_BUILD_TESTS)
     add_executable(test_core
         cpp/tests/test_core.cpp
         cpp/tests/test_m1_core.cpp
+        cpp/tests/test_m2_env.cpp
     )
 
     target_link_libraries(test_core

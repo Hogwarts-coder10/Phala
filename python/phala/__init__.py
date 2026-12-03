@@ -10,15 +10,36 @@ from phala.core import (
     StepResult,
     Transition,
 )
-
+from phala.env import (
+    Box,
+    CliffWalking,
+    Discrete,
+    Environment,
+    FrozenLake,
+    GridWorld,
+    MdpEnvironment,
+    MultiArmedBandit,
+    Space,
+    TabularMDP,
+)
 __version__ = cpp_version()
 
 __all__ = [
+    "Box",
+    "CliffWalking",
     "CppRng",
+    "Discrete",
     "DiscreteTransition",
+    "Environment",
+    "FrozenLake",
+    "GridWorld",
+    "MdpEnvironment",
+    "MultiArmedBandit",
     "SeedManager",
+    "Space",
     "StepFlags",
     "StepResult",
+    "TabularMDP",
     "Transition",
     "__version__",
     "core_version",

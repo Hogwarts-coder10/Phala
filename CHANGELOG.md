@@ -22,3 +22,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Exposed `StepFlags`, `DiscreteTransition`, and `CppRng` to `phala._core` via `nanobind`.
   - Added Python core types (`StepResult`, `Transition`), validators (`validate_seed`, `validate_finite`, `validate_probability`, `validate_discount_factor`, `validate_probability_distribution`, `validate_shape`), and `SeedManager` independent RNG stream orchestration in `phala.core`.
   - Added GoogleTest (`test_m1_core.cpp`) and `pytest` (`test_m1_core.py`) unit test suites.
+  
+  ### Added
+- **M2 — Environments, Spaces, and Classical MDPs:**
+  - Added C++20 `DiscreteSpace` and `BoxSpace` abstractions in `phala/env/space.hpp` and Python `Space`, `Discrete`, and `Box` spaces in `phala.env.spaces`.
+  - Added C++20 `DiscreteEnvironment` interface (`phala/env/environment.hpp`) and Python `Environment` ABC (`phala.env.base`) separating `terminated` and `truncated` flags.
+  - Implemented flat-storage `TabularMDP` and `MdpEnvironment` in C++20 (`phala/env/tabular_mdp.hpp`, `cpp/src/env/tabular_mdp.cpp`) with absorbing terminal self-loop validation, `branches()` inspection, and zero-copy `(S, A, S)` NumPy `ndarray` views via `nanobind`.
+  - Implemented canonical benchmark environments (`MultiArmedBandit`, `GridWorld`, `FrozenLake`, `CliffWalking`) in C++20 (`phala/env/classic.hpp`, `cpp/src/env/classic.cpp`) and Python (`phala.env.classic`), each exposing exact `TabularMDP` dynamics where applicable.
+  - Added GoogleTest (`test_m2_env.cpp`) and `pytest` (`test_m2_env.py`) unit test suites.

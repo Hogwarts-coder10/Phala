@@ -817,7 +817,6 @@ phala/
 |   |   +-- environments/
 |   |   +-- random/
 |   |   +-- bindings/
-|   |
 |   +-- tests/
 |
 +-- python/
@@ -1037,6 +1036,8 @@ The extension module will be exposed as:
 `phala._core`
 
 The binding layer must not contain Reinforcement Learning algorithm implementations.
+
+
 
 ## 20.3 Python Reference Implementations
 
