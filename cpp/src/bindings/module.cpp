@@ -11,6 +11,8 @@
 #include <sstream>
 #include <vector>
 
+#include "phala/agents/agent_types.hpp"
+#include "phala/agents/tabular_agents.hpp"
 #include "phala/core/types.hpp"
 #include "phala/core/version.hpp"
 #include "phala/dp/dp_types.hpp"
@@ -23,6 +25,72 @@
 
 namespace nb = nanobind;
 using namespace nb::literals;
+
+namespace {
+template <typename AgentT, typename PyClassT>
+void bind_common_tabular_agent_methods(PyClassT &cls) {
+  cls.def("seed", &AgentT::seed, "new_seed"_a)
+      .def("reset_parameters", &AgentT::reset_parameters)
+      .def_prop_ro("num_states", &AgentT::num_states)
+      .def_prop_ro("num_actions", &AgentT::num_actions)
+      .def_prop_ro("discount_factor", &AgentT::discount_factor)
+      .def_prop_ro("current_epsilon", &AgentT::current_epsilon)
+      .def_prop_ro("epsilon_schedule", &AgentT::epsilon_schedule)
+      .def_prop_ro("history", &AgentT::history)
+      .def("greedy_action", &AgentT::greedy_action, "state"_a)
+      .def("select_action", &AgentT::select_action, "state"_a, "epsilon"_a)
+      .def("predict", &AgentT::predict, "state"_a, "deterministic"_a = true)
+      .def("explain_state", &AgentT::explain_state, "state"_a)
+      .def(
+          "fit_mdp_env",
+          [](AgentT &self, phala::env::MdpEnvironment &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 1000)
+      .def(
+          "fit_grid_world",
+          [](AgentT &self, phala::env::GridWorld &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 1000)
+      .def(
+          "fit_frozen_lake",
+          [](AgentT &self, phala::env::FrozenLake &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 1000)
+      .def(
+          "fit_cliff_walking",
+          [](AgentT &self, phala::env::CliffWalking &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 1000)
+      .def(
+          "fit_bandit",
+          [](AgentT &self, phala::env::MultiArmedBandit &env,
+             phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 1000)
+      .def(
+          "q_table_view",
+          [](AgentT &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states());
+            const phala::usize a =
+                static_cast<phala::usize>(self.num_actions());
+            phala::usize shape[2] = {s, a};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                self.q_table().data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "visit_counts_view",
+          [](AgentT &self) {
+            const phala::usize s = static_cast<phala::usize>(self.num_states());
+            const phala::usize a =
+                static_cast<phala::usize>(self.num_actions());
+            phala::usize shape[2] = {s, a};
+            return nb::ndarray<nb::numpy, const phala::i64, nb::ndim<2>>(
+                self.visit_counts().data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal);
+}
+} // namespace
 
 NB_MODULE(_core, m) {
   m.doc() = "Phala C++20 computational core bindings";
@@ -397,4 +465,178 @@ NB_MODULE(_core, m) {
 
   m.def("cpp_explain_state", &phala::dp::explain_state, "mdp"_a, "solution"_a,
         "state"_a, "branch_tol"_a = 1e-12);
+
+  // --- M4: Model-Free Tabular Control Agents ---
+
+  nb::enum_<phala::agents::DecayMode>(m, "CppDecayMode")
+      .value("Exponential", phala::agents::DecayMode::Exponential)
+      .value("Linear", phala::agents::DecayMode::Linear);
+
+  nb::class_<phala::agents::EpsilonSchedule>(m, "CppEpsilonSchedule")
+      .def(nb::init<>())
+      .def(
+          "__init__",
+          [](phala::agents::EpsilonSchedule *self,
+             phala::Scalar initial_epsilon, phala::Scalar min_epsilon,
+             phala::Scalar decay_rate, phala::agents::DecayMode mode,
+             phala::i64 decay_steps) {
+            new (self) phala::agents::EpsilonSchedule{
+                .initial_epsilon = initial_epsilon,
+                .min_epsilon = min_epsilon,
+                .decay_rate = decay_rate,
+                .mode = mode,
+                .decay_steps = decay_steps,
+            };
+            self->validate();
+          },
+          "initial_epsilon"_a = 1.0, "min_epsilon"_a = 0.05,
+          "decay_rate"_a = 0.995,
+          "mode"_a = phala::agents::DecayMode::Exponential,
+          "decay_steps"_a = 1000)
+      .def_rw("initial_epsilon",
+              &phala::agents::EpsilonSchedule::initial_epsilon)
+      .def_rw("min_epsilon", &phala::agents::EpsilonSchedule::min_epsilon)
+      .def_rw("decay_rate", &phala::agents::EpsilonSchedule::decay_rate)
+      .def_rw("mode", &phala::agents::EpsilonSchedule::mode)
+      .def_rw("decay_steps", &phala::agents::EpsilonSchedule::decay_steps)
+      .def("value_at", &phala::agents::EpsilonSchedule::value_at, "episode"_a);
+
+  nb::class_<phala::agents::TrainingHistory>(m, "CppTrainingHistory")
+      .def_ro("episode_returns",
+              &phala::agents::TrainingHistory::episode_returns)
+      .def_ro("episode_lengths",
+              &phala::agents::TrainingHistory::episode_lengths)
+      .def_ro("epsilons", &phala::agents::TrainingHistory::epsilons)
+      .def_ro("mean_td_errors",
+              &phala::agents::TrainingHistory::mean_td_errors);
+
+  nb::class_<phala::agents::TabularActionInfo>(m, "CppTabularActionInfo")
+      .def_ro("action", &phala::agents::TabularActionInfo::action)
+      .def_ro("q_value", &phala::agents::TabularActionInfo::q_value)
+      .def_ro("q_value_b", &phala::agents::TabularActionInfo::q_value_b)
+      .def_ro("advantage", &phala::agents::TabularActionInfo::advantage)
+      .def_ro("visit_count", &phala::agents::TabularActionInfo::visit_count)
+      .def_ro("policy_prob", &phala::agents::TabularActionInfo::policy_prob)
+      .def_ro("is_greedy", &phala::agents::TabularActionInfo::is_greedy);
+
+  nb::class_<phala::agents::TabularStateExplanation>(
+      m, "CppTabularStateExplanation")
+      .def_ro("state", &phala::agents::TabularStateExplanation::state)
+      .def_ro("state_value",
+              &phala::agents::TabularStateExplanation::state_value)
+      .def_ro("greedy_action",
+              &phala::agents::TabularStateExplanation::greedy_action)
+      .def_ro("policy_entropy",
+              &phala::agents::TabularStateExplanation::policy_entropy)
+      .def_ro("total_visits",
+              &phala::agents::TabularStateExplanation::total_visits)
+      .def_ro("uncertainty_score",
+              &phala::agents::TabularStateExplanation::uncertainty_score)
+      .def_ro("actions", &phala::agents::TabularStateExplanation::actions)
+      .def_ro("summary", &phala::agents::TabularStateExplanation::summary);
+
+  auto mc_cls =
+      nb::class_<phala::agents::MonteCarloAgent>(m, "CppMonteCarloAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, bool,
+                        phala::Scalar, phala::agents::EpsilonSchedule,
+                        phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "discount_factor"_a = 0.99,
+               "first_visit"_a = true, "step_size"_a = -1.0,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("first_visit",
+                       &phala::agents::MonteCarloAgent::first_visit)
+          .def_prop_ro("step_size", &phala::agents::MonteCarloAgent::step_size)
+          .def(
+              "update_episode",
+              [](phala::agents::MonteCarloAgent &self,
+                 const std::vector<phala::DiscreteTransition> &trajectory) {
+                return self.update_episode(trajectory);
+              },
+              "trajectory"_a);
+  bind_common_tabular_agent_methods<phala::agents::MonteCarloAgent>(mc_cls);
+
+  auto sarsa_cls =
+      nb::class_<phala::agents::SarsaAgent>(m, "CppSarsaAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::agents::EpsilonSchedule, phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("learning_rate",
+                       &phala::agents::SarsaAgent::learning_rate)
+          .def("update_step", &phala::agents::SarsaAgent::update_step, "s"_a,
+               "a"_a, "reward"_a, "s_next"_a, "a_next"_a, "flags"_a);
+  bind_common_tabular_agent_methods<phala::agents::SarsaAgent>(sarsa_cls);
+
+  auto q_cls =
+      nb::class_<phala::agents::QLearningAgent>(m, "CppQLearningAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::agents::EpsilonSchedule, phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("learning_rate",
+                       &phala::agents::QLearningAgent::learning_rate)
+          .def("update_step", &phala::agents::QLearningAgent::update_step,
+               "s"_a, "a"_a, "reward"_a, "s_next"_a, "flags"_a);
+  bind_common_tabular_agent_methods<phala::agents::QLearningAgent>(q_cls);
+
+  auto esarsa_cls =
+      nb::class_<phala::agents::ExpectedSarsaAgent>(m, "CppExpectedSarsaAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::agents::EpsilonSchedule, phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("learning_rate",
+                       &phala::agents::ExpectedSarsaAgent::learning_rate)
+          .def("update_step", &phala::agents::ExpectedSarsaAgent::update_step,
+               "s"_a, "a"_a, "reward"_a, "s_next"_a, "flags"_a,
+               "policy_epsilon"_a);
+  bind_common_tabular_agent_methods<phala::agents::ExpectedSarsaAgent>(
+      esarsa_cls);
+
+  auto dbl_q_cls =
+      nb::class_<phala::agents::DoubleQLearningAgent>(m,
+                                                      "CppDoubleQLearningAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::agents::EpsilonSchedule, phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("learning_rate",
+                       &phala::agents::DoubleQLearningAgent::learning_rate)
+          .def("update_step", &phala::agents::DoubleQLearningAgent::update_step,
+               "s"_a, "a"_a, "reward"_a, "s_next"_a, "flags"_a)
+          .def(
+              "q_table_a_view",
+              [](phala::agents::DoubleQLearningAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.q_table_a().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "q_table_b_view",
+              [](phala::agents::DoubleQLearningAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.q_table_b().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::DoubleQLearningAgent>(
+      dbl_q_cls);
 }

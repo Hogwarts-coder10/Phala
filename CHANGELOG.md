@@ -38,3 +38,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Exposed DP solvers, `explain_state`, and zero-copy NumPy views (`values_view`, `q_values_view`, `policy_view`, `policy_probs_view`) to `phala._core` via `nanobind`.
   - Added Python `BaseDpSolver`, `PolicyEvaluation`, `PolicyIteration`, and `ValueIteration` classes in `phala.dp` with `.predict(state)` and `.explain(state)` white-box Bellman diagnostics.
   - Added GoogleTest (`test_m3_dp.cpp`) and `pytest` (`test_m3_dp.py`) test suites.
+
+  ### Added
+- **M4 — Model-Free Tabular Control & White-Box Explainability:**
+  - Added C++20 exploration scheduling (`EpsilonSchedule` with exponential and linear decay), training telemetry (`TrainingHistory`), and empirical state explanation structs (`TabularActionInfo`, `TabularStateExplanation`) in `phala/agents/agent_types.hpp`.
+  - Implemented C++20 `BaseTabularAgent`, `MonteCarloAgent` (first-visit and every-visit), `SarsaAgent`, `QLearningAgent`, `ExpectedSarsaAgent`, and `DoubleQLearningAgent` in `phala/agents/tabular_agents.hpp` and `cpp/src/agents/tabular_agents.cpp`.
+  - Exposed M4 agents, native C++ environment `fit_*` dispatchers, `explain_state`, and zero-copy `(S, A)` NumPy views (`q_table_view`, `visit_counts_view`, `q_table_a_view`, `q_table_b_view`) to `phala._core` via `nanobind`.
+  - Added Python `BaseTabularAgent`, `EpsilonSchedule`, `MonteCarloControl`, `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning` in `phala.agents` supporting both native C++ environment rollouts and custom pure-Python `Environment` subclasses.
+  - Added GoogleTest (`test_m4_agents.cpp`) and `pytest` (`test_m4_agents.py`) test suites.

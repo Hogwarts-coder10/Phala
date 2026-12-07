@@ -1,7 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 V SS Karthik
 
-from phala._core import cpp_standard, cpp_version
+from phala._core import core_version, cpp_standard, cpp_version
+from phala.agents import (
+    BaseTabularAgent,
+    DoubleQLearning,
+    EpsilonSchedule,
+    ExpectedSARSA,
+    MonteCarloControl,
+    QLearning,
+    SARSA,
+)
 from phala.core import (
     CppRng,
     DiscreteTransition,
@@ -28,22 +37,30 @@ from phala.env import (
     Space,
     TabularMDP,
 )
+
 __version__ = cpp_version()
 
 __all__ = [
     "BaseDpSolver",
+    "BaseTabularAgent",
     "Box",
     "CliffWalking",
     "CppRng",
     "Discrete",
     "DiscreteTransition",
+    "DoubleQLearning",
     "Environment",
+    "EpsilonSchedule",
+    "ExpectedSARSA",
     "FrozenLake",
     "GridWorld",
     "MdpEnvironment",
+    "MonteCarloControl",
     "MultiArmedBandit",
     "PolicyEvaluation",
     "PolicyIteration",
+    "QLearning",
+    "SARSA",
     "SeedManager",
     "Space",
     "StepFlags",
