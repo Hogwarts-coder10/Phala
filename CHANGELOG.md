@@ -46,3 +46,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - Exposed M4 agents, native C++ environment `fit_*` dispatchers, `explain_state`, and zero-copy `(S, A)` NumPy views (`q_table_view`, `visit_counts_view`, `q_table_a_view`, `q_table_b_view`) to `phala._core` via `nanobind`.
   - Added Python `BaseTabularAgent`, `EpsilonSchedule`, `MonteCarloControl`, `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning` in `phala.agents` supporting both native C++ environment rollouts and custom pure-Python `Environment` subclasses.
   - Added GoogleTest (`test_m4_agents.cpp`) and `pytest` (`test_m4_agents.py`) test suites.
+
+### Added
+- **M5 — Multi-Step TD & Dyna-Q Planning Agents:**
+  - Implemented C++20 `NStepSarsaAgent` (circular trajectory buffer with clean terminal/truncated tail flushing) and `DynaQAgent` (direct Q-learning + empirical tabular world model + $k$ simulated planning sweeps per step) in `phala/agents/planning_agents.hpp` and `cpp/src/agents/planning_agents.cpp`.
+  - Added white-box world-model inspection (`LearnedTransitionInfo`, `DynaQStateExplanation`, `explain_dyna_state`) exposing learned next-state, reward, and termination predictions alongside action Q-values.
+  - Exposed `CppNStepSarsaAgent`, `CppDynaQAgent`, and zero-copy learned-model NumPy views (`model_known_view`, `model_next_state_view`, `model_reward_view`, `model_terminated_view`) to `phala._core` via `nanobind`.
+  - Added Python `NStepSARSA` and `DynaQ` wrappers in `phala.agents.planning` supporting both native C++ environment rollouts and custom pure-Python `Environment` subclasses.
+  - Added GoogleTest (`test_m5_planning.cpp`) and `pytest` (`test_m5_planning.py`) test suites.

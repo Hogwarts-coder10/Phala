@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "phala/agents/agent_types.hpp"
+#include "phala/agents/planning_agents.hpp"
 #include "phala/agents/tabular_agents.hpp"
 #include "phala/core/types.hpp"
 #include "phala/core/version.hpp"
@@ -639,4 +640,110 @@ NB_MODULE(_core, m) {
               nb::rv_policy::reference_internal);
   bind_common_tabular_agent_methods<phala::agents::DoubleQLearningAgent>(
       dbl_q_cls);
+
+  nb::class_<phala::agents::LearnedTransitionInfo>(m,
+                                                   "CppLearnedTransitionInfo")
+      .def_ro("action", &phala::agents::LearnedTransitionInfo::action)
+      .def_ro("known", &phala::agents::LearnedTransitionInfo::known)
+      .def_ro("next_state", &phala::agents::LearnedTransitionInfo::next_state)
+      .def_ro("reward", &phala::agents::LearnedTransitionInfo::reward)
+      .def_ro("terminated", &phala::agents::LearnedTransitionInfo::terminated);
+
+  nb::class_<phala::agents::DynaQStateExplanation>(m,
+                                                   "CppDynaQStateExplanation")
+      .def_ro("base", &phala::agents::DynaQStateExplanation::base)
+      .def_ro("model_predictions",
+              &phala::agents::DynaQStateExplanation::model_predictions);
+
+  auto nstep_cls =
+      nb::class_<phala::agents::NStepSarsaAgent>(m, "CppNStepSarsaAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
+                        phala::Scalar, phala::agents::EpsilonSchedule,
+                        phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "n_steps"_a = 4,
+               "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("n_steps", &phala::agents::NStepSarsaAgent::n_steps)
+          .def_prop_ro("learning_rate",
+                       &phala::agents::NStepSarsaAgent::learning_rate)
+          .def(
+              "update_episode",
+              [](phala::agents::NStepSarsaAgent &self,
+                 const std::vector<phala::DiscreteTransition> &trajectory,
+                 phala::ActionId terminal_next_action) {
+                return self.update_episode(trajectory, terminal_next_action);
+              },
+              "trajectory"_a, "terminal_next_action"_a = 0);
+  bind_common_tabular_agent_methods<phala::agents::NStepSarsaAgent>(nstep_cls);
+
+  auto dyna_cls =
+      nb::class_<phala::agents::DynaQAgent>(m, "CppDynaQAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
+                        phala::Scalar, phala::agents::EpsilonSchedule,
+                        phala::Seed>(),
+               "num_states"_a, "num_actions"_a, "planning_steps"_a = 10,
+               "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed())
+          .def_prop_ro("planning_steps",
+                       &phala::agents::DynaQAgent::planning_steps)
+          .def_prop_ro("learning_rate",
+                       &phala::agents::DynaQAgent::learning_rate)
+          .def_prop_ro("observed_pair_count",
+                       &phala::agents::DynaQAgent::observed_pair_count)
+          .def("update_step", &phala::agents::DynaQAgent::update_step, "s"_a,
+               "a"_a, "reward"_a, "s_next"_a, "flags"_a)
+          .def("explain_dyna_state",
+               &phala::agents::DynaQAgent::explain_dyna_state, "state"_a)
+          .def(
+              "model_known_view",
+              [](phala::agents::DynaQAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::u8, nb::ndim<2>>(
+                    self.model_known().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_next_state_view",
+              [](phala::agents::DynaQAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::StateId,
+                                   nb::ndim<2>>(self.model_next_state().data(),
+                                                2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_reward_view",
+              [](phala::agents::DynaQAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.model_reward().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_terminated_view",
+              [](phala::agents::DynaQAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::u8, nb::ndim<2>>(
+                    self.model_terminated().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::DynaQAgent>(dyna_cls);
 }

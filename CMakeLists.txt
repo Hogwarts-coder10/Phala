@@ -26,6 +26,7 @@ add_library(phala_core STATIC
     cpp/src/env/classic.cpp
     cpp/src/dp/solvers.cpp
     cpp/src/agents/tabular_agents.cpp
+    cpp/src/agents/planning_agents.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -73,6 +74,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_m2_env.cpp
         cpp/tests/test_m3_dp.cpp
         cpp/tests/test_m4_agents.cpp
+        cpp/tests/test_m5_planning.cpp
     )
 
     target_link_libraries(test_core
