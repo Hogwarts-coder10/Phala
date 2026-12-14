@@ -14,10 +14,12 @@ from phala.agents.base import (
     EpsilonSchedule,
     format_tabular_explanation,
     resolve_agent_seed,
+    resolve_cpp_policy,
 )
 from phala.agents.tabular import _resolve_schedule
 from phala.core.types import StateId
 from phala.env.base import Environment
+from phala.policies.base import BasePolicy
 
 
 class NStepSARSA(BaseTabularAgent):
@@ -34,7 +36,9 @@ class NStepSARSA(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppNStepSarsaAgent(
             int(num_states),
             int(num_actions),
@@ -43,6 +47,7 @@ class NStepSARSA(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     @property
@@ -55,11 +60,10 @@ class NStepSARSA(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
-            a = int(self._cpp.select_action(int(s), eps))
+            a = int(self._cpp.select_policy_action(int(s)))
             trajectory: list[_core.DiscreteTransition] = []
             final_terminated = False
             final_next_state = int(s)
@@ -76,9 +80,9 @@ class NStepSARSA(BaseTabularAgent):
                 if res.terminated or truncated:
                     break
                 s = res.observation
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
 
-            terminal_next_a = 0 if final_terminated else int(self._cpp.select_action(final_next_state, eps))
+            terminal_next_a = 0 if final_terminated else int(self._cpp.select_policy_action(final_next_state))
             self._cpp.update_episode(trajectory, terminal_next_a)
 
 
@@ -96,7 +100,9 @@ class DynaQ(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppDynaQAgent(
             int(num_states),
             int(num_actions),
@@ -105,6 +111,7 @@ class DynaQ(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     @property
@@ -148,12 +155,11 @@ class DynaQ(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
             for _ in range(max_steps_per_episode):
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
                 res = env.step(a)
                 flags = _core.StepFlags(res.terminated, res.truncated)
                 self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), flags)

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 #include "phala/core/validation.hpp"
 
@@ -36,9 +37,10 @@ void validate_fit_params(i64 episodes, i64 max_steps_per_episode) {
 
 NStepSarsaAgent::NStepSarsaAgent(i64 num_states, i64 num_actions, i64 n_steps,
                                  Scalar learning_rate, Scalar discount_factor,
-                                 EpsilonSchedule schedule, Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                                 EpsilonSchedule schedule, Seed seed,
+                                 std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       n_steps_(n_steps), alpha_(learning_rate) {
   if (n_steps_ <= 0) {
     throw std::invalid_argument("n_steps must be >= 1");
@@ -66,8 +68,6 @@ NStepSarsaAgent::update_episode(std::span<const DiscreteTransition> trajectory,
   Scalar td_error_sum = 0.0;
   i64 updates = 0;
 
-  // Update tau = 0, 1, ..., T - 1 (including the n - 1 tail steps at the end of
-  // the episode)
   for (i64 tau = 0; tau < T; ++tau) {
     const i64 horizon_end = std::min<i64>(tau + n_steps_, T);
 
@@ -80,7 +80,6 @@ NStepSarsaAgent::update_episode(std::span<const DiscreteTransition> trajectory,
       discount_pow *= gamma_;
     }
 
-    // Bootstrap if horizon did not end in true environment termination
     if (horizon_end < T) {
       const auto &boot_tr = trajectory[static_cast<usize>(horizon_end)];
       const usize boot_idx = flat_index(boot_tr.state, boot_tr.action);
@@ -111,17 +110,15 @@ void NStepSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
   history_.reserve(history_.episode_returns.size() +
                    static_cast<usize>(episodes));
 
-  // Ring buffer of capacity n + 1 storing (S_t, A_t, R_{t+1}, S_{t+1},
-  // flags_{t+1})
   const usize buf_cap = static_cast<usize>(n_steps_ + 1);
   std::vector<DiscreteTransition> ring(buf_cap);
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
-    ActionId a = select_action(s, current_epsilon_);
+    ActionId a = select_policy_action(s);
 
     ring[0].state = s;
     ring[0].action = a;
@@ -153,8 +150,7 @@ void NStepSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
         if (flags.done()) {
           T = t + 1;
           episode_ended = true;
-          const ActionId a_end =
-              select_action(out.next_state, current_epsilon_);
+          const ActionId a_end = select_policy_action(out.next_state);
           ring[next_buf_idx] = DiscreteTransition{
               .state = out.next_state,
               .action = a_end,
@@ -164,7 +160,7 @@ void NStepSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
           };
         } else {
           s = out.next_state;
-          a = select_action(s, current_epsilon_);
+          a = select_policy_action(s);
           ring[next_buf_idx].state = s;
           ring[next_buf_idx].action = a;
         }
@@ -214,9 +210,10 @@ void NStepSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
 DynaQAgent::DynaQAgent(i64 num_states, i64 num_actions, i64 planning_steps,
                        Scalar learning_rate, Scalar discount_factor,
-                       EpsilonSchedule schedule, Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                       EpsilonSchedule schedule, Seed seed,
+                       std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       planning_steps_(planning_steps), alpha_(learning_rate) {
   if (planning_steps_ < 0) {
     throw std::invalid_argument("planning_steps must be >= 0");
@@ -247,7 +244,6 @@ Scalar DynaQAgent::update_step(StateId s, ActionId a, Scalar reward,
   core::check_index_bounds(s_next, num_states_, "next_state");
   const usize idx = flat_index(s, a);
 
-  // 1. Direct RL Q-Learning update
   const Scalar bootstrap = flags.terminated ? 0.0 : max_q(s_next);
   const Scalar target = reward + gamma_ * bootstrap;
   const Scalar td_error = target - q_table_[idx];
@@ -255,8 +251,6 @@ Scalar DynaQAgent::update_step(StateId s, ActionId a, Scalar reward,
   q_table_[idx] += alpha_ * td_error;
   ++visits_[idx];
 
-  // 2. Model Learning: record empirical transition (s, a) -> (reward, s_next,
-  // terminated)
   if (model_known_[idx] == 0) {
     model_known_[idx] = 1;
     observed_pairs_.emplace_back(s, a);
@@ -265,8 +259,6 @@ Scalar DynaQAgent::update_step(StateId s, ActionId a, Scalar reward,
   model_reward_[idx] = reward;
   model_terminated_[idx] = flags.terminated ? 1 : 0;
 
-  // 3. Planning: k simulated Q-Learning updates sampled from previously
-  // observed (s, a) pairs
   if (planning_steps_ > 0 && !observed_pairs_.empty()) {
     const i64 max_pair_idx = static_cast<i64>(observed_pairs_.size()) - 1;
     for (i64 k = 0; k < planning_steps_; ++k) {
@@ -298,7 +290,7 @@ void DynaQAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
     Scalar ep_return = 0.0;
@@ -306,7 +298,7 @@ void DynaQAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
     i64 steps = 0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
-      const ActionId a = select_action(s, current_epsilon_);
+      const ActionId a = select_policy_action(s);
       const auto out = env.step(a);
       td_sum += update_step(s, a, out.reward, out.next_state, out.flags);
 

@@ -8,7 +8,7 @@ from phala import _core
 
 
 def test_import_phala() -> None:
-    assert phala.__version__ == "0.1.0"
+    assert phala.__version__ == "0.2.0"
 
 
 def test_import_core_extension() -> None:
@@ -17,6 +17,6 @@ def test_import_core_extension() -> None:
 
 
 def test_call_cpp_core_functions() -> None:
-    assert phala.cpp_version() == "0.1.0"
-    assert _core.core_version() == "0.1.0"
+    assert phala.cpp_version() == "0.2.0"
+    assert _core.core_version() == "0.2.0"
     assert phala.cpp_standard() >= 202002

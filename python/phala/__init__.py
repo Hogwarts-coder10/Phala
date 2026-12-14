@@ -44,10 +44,20 @@ from phala.env import (
     TabularMDP,
 )
 
+from phala.policies import (
+    BasePolicy,
+    EpsilonGreedyPolicy,
+    GreedyPolicy,
+    PolicySchedule,
+    RandomPolicy,
+    SoftmaxPolicy,
+)
+
 __version__ = cpp_version()
 
 __all__ = [
     "BaseDpSolver",
+    "BasePolicy",
     "BaseTabularAgent",
     "Box",
     "CliffWalking",
@@ -57,9 +67,11 @@ __all__ = [
     "DoubleQLearning",
     "DynaQ",
     "Environment",
+    "EpsilonGreedyPolicy",
     "EpsilonSchedule",
     "ExpectedSARSA",
     "FrozenLake",
+    "GreedyPolicy",
     "GridWorld",
     "MdpEnvironment",
     "MonteCarloControl",
@@ -67,9 +79,12 @@ __all__ = [
     "NStepSARSA",
     "PolicyEvaluation",
     "PolicyIteration",
+    "PolicySchedule",
     "QLearning",
+    "RandomPolicy",
     "SARSA",
     "SeedManager",
+    "SoftmaxPolicy",
     "Space",
     "StepFlags",
     "StepResult",

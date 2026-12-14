@@ -4,6 +4,7 @@
 #include <nanobind/nanobind.h>
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/pair.h>
+#include <nanobind/stl/shared_ptr.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/string_view.h>
 #include <nanobind/stl/vector.h>
@@ -22,6 +23,7 @@
 #include "phala/env/environment.hpp"
 #include "phala/env/space.hpp"
 #include "phala/env/tabular_mdp.hpp"
+#include "phala/policies/policy.hpp"
 #include "phala/random/rng.hpp"
 
 namespace nb = nanobind;
@@ -37,9 +39,11 @@ void bind_common_tabular_agent_methods(PyClassT &cls) {
       .def_prop_ro("discount_factor", &AgentT::discount_factor)
       .def_prop_ro("current_epsilon", &AgentT::current_epsilon)
       .def_prop_ro("epsilon_schedule", &AgentT::epsilon_schedule)
+      .def_prop_ro("policy", &AgentT::policy)
       .def_prop_ro("history", &AgentT::history)
       .def("greedy_action", &AgentT::greedy_action, "state"_a)
       .def("select_action", &AgentT::select_action, "state"_a, "epsilon"_a)
+      .def("select_policy_action", &AgentT::select_policy_action, "state"_a)
       .def("predict", &AgentT::predict, "state"_a, "deterministic"_a = true)
       .def("explain_state", &AgentT::explain_state, "state"_a)
       .def(
@@ -538,13 +542,15 @@ NB_MODULE(_core, m) {
 
   auto mc_cls =
       nb::class_<phala::agents::MonteCarloAgent>(m, "CppMonteCarloAgent")
-          .def(nb::init<phala::i64, phala::i64, phala::Scalar, bool,
-                        phala::Scalar, phala::agents::EpsilonSchedule,
-                        phala::Seed>(),
-               "num_states"_a, "num_actions"_a, "discount_factor"_a = 0.99,
-               "first_visit"_a = true, "step_size"_a = -1.0,
-               "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+          .def(
+              nb::init<phala::i64, phala::i64, phala::Scalar, bool,
+                       phala::Scalar, phala::agents::EpsilonSchedule,
+                       phala::Seed, std::shared_ptr<phala::policies::Policy>>(),
+              "num_states"_a, "num_actions"_a, "discount_factor"_a = 0.99,
+              "first_visit"_a = true, "step_size"_a = -1.0,
+              "schedule"_a = phala::agents::EpsilonSchedule{},
+              "seed"_a = phala::random::Rng::default_seed(),
+              "policy"_a = nullptr)
           .def_prop_ro("first_visit",
                        &phala::agents::MonteCarloAgent::first_visit)
           .def_prop_ro("step_size", &phala::agents::MonteCarloAgent::step_size)
@@ -560,11 +566,13 @@ NB_MODULE(_core, m) {
   auto sarsa_cls =
       nb::class_<phala::agents::SarsaAgent>(m, "CppSarsaAgent")
           .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
-                        phala::agents::EpsilonSchedule, phala::Seed>(),
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
                "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
                "discount_factor"_a = 0.99,
                "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
           .def_prop_ro("learning_rate",
                        &phala::agents::SarsaAgent::learning_rate)
           .def("update_step", &phala::agents::SarsaAgent::update_step, "s"_a,
@@ -574,11 +582,13 @@ NB_MODULE(_core, m) {
   auto q_cls =
       nb::class_<phala::agents::QLearningAgent>(m, "CppQLearningAgent")
           .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
-                        phala::agents::EpsilonSchedule, phala::Seed>(),
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
                "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
                "discount_factor"_a = 0.99,
                "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
           .def_prop_ro("learning_rate",
                        &phala::agents::QLearningAgent::learning_rate)
           .def("update_step", &phala::agents::QLearningAgent::update_step,
@@ -588,16 +598,18 @@ NB_MODULE(_core, m) {
   auto esarsa_cls =
       nb::class_<phala::agents::ExpectedSarsaAgent>(m, "CppExpectedSarsaAgent")
           .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
-                        phala::agents::EpsilonSchedule, phala::Seed>(),
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
                "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
                "discount_factor"_a = 0.99,
                "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
           .def_prop_ro("learning_rate",
                        &phala::agents::ExpectedSarsaAgent::learning_rate)
           .def("update_step", &phala::agents::ExpectedSarsaAgent::update_step,
                "s"_a, "a"_a, "reward"_a, "s_next"_a, "flags"_a,
-               "policy_epsilon"_a);
+               "policy_epsilon"_a = -1.0);
   bind_common_tabular_agent_methods<phala::agents::ExpectedSarsaAgent>(
       esarsa_cls);
 
@@ -605,11 +617,13 @@ NB_MODULE(_core, m) {
       nb::class_<phala::agents::DoubleQLearningAgent>(m,
                                                       "CppDoubleQLearningAgent")
           .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
-                        phala::agents::EpsilonSchedule, phala::Seed>(),
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
                "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
                "discount_factor"_a = 0.99,
                "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
           .def_prop_ro("learning_rate",
                        &phala::agents::DoubleQLearningAgent::learning_rate)
           .def("update_step", &phala::agents::DoubleQLearningAgent::update_step,
@@ -657,13 +671,15 @@ NB_MODULE(_core, m) {
 
   auto nstep_cls =
       nb::class_<phala::agents::NStepSarsaAgent>(m, "CppNStepSarsaAgent")
-          .def(nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
-                        phala::Scalar, phala::agents::EpsilonSchedule,
-                        phala::Seed>(),
-               "num_states"_a, "num_actions"_a, "n_steps"_a = 4,
-               "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
-               "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+          .def(
+              nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
+                       phala::Scalar, phala::agents::EpsilonSchedule,
+                       phala::Seed, std::shared_ptr<phala::policies::Policy>>(),
+              "num_states"_a, "num_actions"_a, "n_steps"_a = 4,
+              "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
+              "schedule"_a = phala::agents::EpsilonSchedule{},
+              "seed"_a = phala::random::Rng::default_seed(),
+              "policy"_a = nullptr)
           .def_prop_ro("n_steps", &phala::agents::NStepSarsaAgent::n_steps)
           .def_prop_ro("learning_rate",
                        &phala::agents::NStepSarsaAgent::learning_rate)
@@ -679,13 +695,15 @@ NB_MODULE(_core, m) {
 
   auto dyna_cls =
       nb::class_<phala::agents::DynaQAgent>(m, "CppDynaQAgent")
-          .def(nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
-                        phala::Scalar, phala::agents::EpsilonSchedule,
-                        phala::Seed>(),
-               "num_states"_a, "num_actions"_a, "planning_steps"_a = 10,
-               "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
-               "schedule"_a = phala::agents::EpsilonSchedule{},
-               "seed"_a = phala::random::Rng::default_seed())
+          .def(
+              nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
+                       phala::Scalar, phala::agents::EpsilonSchedule,
+                       phala::Seed, std::shared_ptr<phala::policies::Policy>>(),
+              "num_states"_a, "num_actions"_a, "planning_steps"_a = 10,
+              "learning_rate"_a = 0.1, "discount_factor"_a = 0.99,
+              "schedule"_a = phala::agents::EpsilonSchedule{},
+              "seed"_a = phala::random::Rng::default_seed(),
+              "policy"_a = nullptr)
           .def_prop_ro("planning_steps",
                        &phala::agents::DynaQAgent::planning_steps)
           .def_prop_ro("learning_rate",
@@ -746,4 +764,91 @@ NB_MODULE(_core, m) {
               },
               nb::rv_policy::reference_internal);
   bind_common_tabular_agent_methods<phala::agents::DynaQAgent>(dyna_cls);
+
+  // --- M7: Standalone Policies ---
+
+  nb::enum_<phala::policies::PolicyDecayMode>(m, "CppPolicyDecayMode")
+      .value("Exponential", phala::policies::PolicyDecayMode::Exponential)
+      .value("Linear", phala::policies::PolicyDecayMode::Linear);
+
+  nb::class_<phala::policies::ParameterSchedule>(m, "CppParameterSchedule")
+      .def(nb::init<>())
+      .def(
+          "__init__",
+          [](phala::policies::ParameterSchedule *self, phala::Scalar initial,
+             phala::Scalar minimum, phala::Scalar decay_rate,
+             phala::policies::PolicyDecayMode mode, phala::i64 decay_steps) {
+            new (self) phala::policies::ParameterSchedule{
+                .initial = initial,
+                .minimum = minimum,
+                .decay_rate = decay_rate,
+                .mode = mode,
+                .decay_steps = decay_steps,
+            };
+          },
+          "initial"_a = 1.0, "minimum"_a = 0.05, "decay_rate"_a = 0.995,
+          "mode"_a = phala::policies::PolicyDecayMode::Exponential,
+          "decay_steps"_a = 1000)
+      .def_rw("initial", &phala::policies::ParameterSchedule::initial)
+      .def_rw("minimum", &phala::policies::ParameterSchedule::minimum)
+      .def_rw("decay_rate", &phala::policies::ParameterSchedule::decay_rate)
+      .def_rw("mode", &phala::policies::ParameterSchedule::mode)
+      .def_rw("decay_steps", &phala::policies::ParameterSchedule::decay_steps)
+      .def("value_at", &phala::policies::ParameterSchedule::value_at,
+           "episode"_a);
+
+  nb::class_<phala::policies::Policy>(m, "CppPolicy")
+      .def_prop_ro("num_actions", &phala::policies::Policy::num_actions)
+      .def_prop_ro("initial_seed", &phala::policies::Policy::initial_seed)
+      .def_prop_ro("episode_count", &phala::policies::Policy::episode_count)
+      .def_prop_ro("name", &phala::policies::Policy::name)
+      .def(
+          "select_action",
+          [](phala::policies::Policy &self,
+             const std::vector<phala::Scalar> &q_values) {
+            return self.select_action(q_values);
+          },
+          "q_values"_a)
+      .def(
+          "action_probs",
+          [](const phala::policies::Policy &self,
+             const std::vector<phala::Scalar> &q_values) {
+            return self.action_probs(q_values);
+          },
+          "q_values"_a)
+      .def("on_episode_end", &phala::policies::Policy::on_episode_end)
+      .def("seed", &phala::policies::Policy::seed, "new_seed"_a)
+      .def("reset", &phala::policies::Policy::reset);
+
+  nb::class_<phala::policies::RandomPolicy, phala::policies::Policy>(
+      m, "CppRandomPolicy")
+      .def(nb::init<phala::i64, phala::Seed>(), "num_actions"_a,
+           "seed"_a = phala::random::Rng::default_seed());
+
+  nb::class_<phala::policies::GreedyPolicy, phala::policies::Policy>(
+      m, "CppGreedyPolicy")
+      .def(nb::init<phala::i64, phala::Seed>(), "num_actions"_a,
+           "seed"_a = phala::random::Rng::default_seed());
+
+  nb::class_<phala::policies::EpsilonGreedyPolicy, phala::policies::Policy>(
+      m, "CppEpsilonGreedyPolicy")
+      .def(nb::init<phala::i64, phala::Scalar, phala::Seed>(), "num_actions"_a,
+           "epsilon"_a = 0.1, "seed"_a = phala::random::Rng::default_seed())
+      .def(nb::init<phala::i64, phala::policies::ParameterSchedule,
+                    phala::Seed>(),
+           "num_actions"_a, "schedule"_a,
+           "seed"_a = phala::random::Rng::default_seed())
+      .def_prop_ro("epsilon", &phala::policies::EpsilonGreedyPolicy::epsilon)
+      .def_prop_ro("schedule", &phala::policies::EpsilonGreedyPolicy::schedule);
+
+  nb::class_<phala::policies::SoftmaxPolicy, phala::policies::Policy>(
+      m, "CppSoftmaxPolicy")
+      .def(nb::init<phala::i64, phala::Scalar, phala::Seed>(), "num_actions"_a,
+           "temperature"_a = 1.0, "seed"_a = phala::random::Rng::default_seed())
+      .def(nb::init<phala::i64, phala::policies::ParameterSchedule,
+                    phala::Seed>(),
+           "num_actions"_a, "schedule"_a,
+           "seed"_a = phala::random::Rng::default_seed())
+      .def_prop_ro("temperature", &phala::policies::SoftmaxPolicy::temperature)
+      .def_prop_ro("schedule", &phala::policies::SoftmaxPolicy::schedule);
 }

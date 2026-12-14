@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **M7 — Standalone Exploration Policies & Agent Composition (`phala.policies`):**
+  - Implemented C++20 `RandomPolicy` (uniform random sampling), `GreedyPolicy` (deterministic argmax with uniform random tie-breaking), `EpsilonGreedyPolicy` (static or decayed $\epsilon$), and `SoftmaxPolicy` (max-shift stabilized Boltzmann exploration with static or decayed temperature $\tau$).
+  - Added unified `PolicySchedule` (`ParameterSchedule` in C++) supporting exponential and linear episode decay across exploration parameters, plus `BasePolicy.explain(q_values)` returning greedy action, full action probability vector, and Shannon policy entropy.
+  - Wired optional `policy: BasePolicy | None = None` composition into all C++20 and Python tabular control and planning agents (`MonteCarloControl`, `SARSA`, `QLearning`, `ExpectedSARSA`, `DoubleQLearning`, `NStepSARSA`, and `DynaQ`), exposing `behavior_policy` while preserving backward compatibility with `EpsilonSchedule` defaults.
+  - Updated `ExpectedSARSA` and `.explain(state)` diagnostics to compute expected bootstrap targets and policy probabilities directly from the attached `Policy`, and added C++ (`test_policies.cpp`) and Python (`tests/python/test_policies.py`) test suites.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

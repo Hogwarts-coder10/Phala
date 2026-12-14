@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     phala
-    VERSION 0.1.0
+    VERSION 0.2.0
     DESCRIPTION "From-scratch Reinforcement Learning library with Python algorithms and C++20 core"
     LANGUAGES CXX
 )
@@ -27,6 +27,7 @@ add_library(phala_core STATIC
     cpp/src/dp/solvers.cpp
     cpp/src/agents/tabular_agents.cpp
     cpp/src/agents/planning_agents.cpp
+    cpp/src/policies/policy.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -75,6 +76,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_m3_dp.cpp
         cpp/tests/test_m4_agents.cpp
         cpp/tests/test_m5_planning.cpp
+        cpp/tests/test_policies.cpp
     )
 
     target_link_libraries(test_core

@@ -7,8 +7,14 @@ import numpy as np
 import numpy.typing as npt
 
 from phala import _core
-from phala.agents.base import BaseTabularAgent, EpsilonSchedule, resolve_agent_seed
+from phala.agents.base import (
+    BaseTabularAgent,
+    EpsilonSchedule,
+    resolve_agent_seed,
+    resolve_cpp_policy,
+)
 from phala.env.base import Environment
+from phala.policies.base import BasePolicy
 
 
 def _resolve_schedule(schedule: EpsilonSchedule | None) -> _core.CppEpsilonSchedule:
@@ -16,7 +22,7 @@ def _resolve_schedule(schedule: EpsilonSchedule | None) -> _core.CppEpsilonSched
 
 
 class MonteCarloControl(BaseTabularAgent):
-    """On-policy epsilon-soft Monte Carlo Control (First-Visit or Every-Visit)."""
+    """On-policy Monte Carlo Control (First-Visit or Every-Visit)."""
 
     def __init__(
         self,
@@ -27,7 +33,9 @@ class MonteCarloControl(BaseTabularAgent):
         step_size: float | None = None,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         alpha = -1.0 if step_size is None else float(step_size)
         self._cpp = _core.CppMonteCarloAgent(
             int(num_states),
@@ -37,6 +45,7 @@ class MonteCarloControl(BaseTabularAgent):
             alpha,
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     def _fit_python_env(
@@ -45,13 +54,12 @@ class MonteCarloControl(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
             trajectory: list[_core.DiscreteTransition] = []
             for _ in range(max_steps_per_episode):
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
                 res = env.step(a)
                 flags = _core.StepFlags(res.terminated, res.truncated)
                 trajectory.append(
@@ -74,7 +82,9 @@ class SARSA(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppSarsaAgent(
             int(num_states),
             int(num_actions),
@@ -82,6 +92,7 @@ class SARSA(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     def _fit_python_env(
@@ -90,14 +101,13 @@ class SARSA(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
-            a = int(self._cpp.select_action(int(s), eps))
+            a = int(self._cpp.select_policy_action(int(s)))
             for _ in range(max_steps_per_episode):
                 res = env.step(a)
-                a_next = int(self._cpp.select_action(int(res.observation), eps))
+                a_next = int(self._cpp.select_policy_action(int(res.observation)))
                 flags = _core.StepFlags(res.terminated, res.truncated)
                 self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), a_next, flags)
                 s = res.observation
@@ -117,7 +127,9 @@ class QLearning(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppQLearningAgent(
             int(num_states),
             int(num_actions),
@@ -125,6 +137,7 @@ class QLearning(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     def _fit_python_env(
@@ -133,12 +146,11 @@ class QLearning(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
             for _ in range(max_steps_per_episode):
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
                 res = env.step(a)
                 flags = _core.StepFlags(res.terminated, res.truncated)
                 self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), flags)
@@ -158,7 +170,9 @@ class ExpectedSARSA(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppExpectedSarsaAgent(
             int(num_states),
             int(num_actions),
@@ -166,6 +180,7 @@ class ExpectedSARSA(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     def _fit_python_env(
@@ -174,15 +189,14 @@ class ExpectedSARSA(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
             for _ in range(max_steps_per_episode):
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
                 res = env.step(a)
                 flags = _core.StepFlags(res.terminated, res.truncated)
-                self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), flags, eps)
+                self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), flags)
                 s = res.observation
                 if res.done:
                     break
@@ -199,7 +213,9 @@ class DoubleQLearning(BaseTabularAgent):
         discount_factor: float = 0.99,
         schedule: EpsilonSchedule | None = None,
         seed: int | None = None,
+        policy: BasePolicy | None = None,
     ) -> None:
+        self._behavior_policy = policy
         self._cpp = _core.CppDoubleQLearningAgent(
             int(num_states),
             int(num_actions),
@@ -207,6 +223,7 @@ class DoubleQLearning(BaseTabularAgent):
             float(discount_factor),
             _resolve_schedule(schedule),
             resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
         )
 
     @property
@@ -225,12 +242,11 @@ class DoubleQLearning(BaseTabularAgent):
         episodes: int,
         max_steps_per_episode: int,
     ) -> None:
-        sched = self._cpp.epsilon_schedule
         for ep in range(episodes):
-            eps = float(sched.value_at(ep))
+            self._advance_python_episode_policy(ep)
             s, _ = env.reset()
             for _ in range(max_steps_per_episode):
-                a = int(self._cpp.select_action(int(s), eps))
+                a = int(self._cpp.select_policy_action(int(s)))
                 res = env.step(a)
                 flags = _core.StepFlags(res.terminated, res.truncated)
                 self._cpp.update_step(int(s), a, float(res.reward), int(res.observation), flags)

@@ -8,6 +8,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 #include "phala/core/validation.hpp"
 
@@ -31,16 +32,30 @@ void validate_fit_args(i64 episodes, i64 max_steps_per_episode) {
   }
 }
 
+policies::ParameterSchedule to_policy_schedule(const EpsilonSchedule &sched) {
+  return policies::ParameterSchedule{
+      .initial = sched.initial_epsilon,
+      .minimum = sched.min_epsilon,
+      .decay_rate = sched.decay_rate,
+      .mode = (sched.mode == DecayMode::Linear)
+                  ? policies::PolicyDecayMode::Linear
+                  : policies::PolicyDecayMode::Exponential,
+      .decay_steps = sched.decay_steps,
+  };
+}
+
 } // namespace
 
 // --- BaseTabularAgent ---
 
 BaseTabularAgent::BaseTabularAgent(i64 num_states, i64 num_actions,
                                    Scalar discount_factor,
-                                   EpsilonSchedule schedule, Seed seed)
+                                   EpsilonSchedule schedule, Seed seed,
+                                   std::shared_ptr<policies::Policy> policy)
     : num_states_(num_states), num_actions_(num_actions),
       gamma_(discount_factor), schedule_(schedule),
-      current_epsilon_(schedule.initial_epsilon), rng_(seed) {
+      current_epsilon_(schedule.initial_epsilon), rng_(seed),
+      policy_(std::move(policy)) {
   if (num_states_ <= 0) {
     throw std::invalid_argument("num_states must be positive");
   }
@@ -50,24 +65,65 @@ BaseTabularAgent::BaseTabularAgent(i64 num_states, i64 num_actions,
   core::check_discount_factor(gamma_);
   schedule_.validate();
 
+  if (policy_) {
+    if (policy_->num_actions() != num_actions_) {
+      throw std::invalid_argument(
+          "Policy num_actions does not match agent num_actions");
+    }
+    uses_default_epsilon_policy_ = false;
+    if (auto *eps_pol =
+            dynamic_cast<policies::EpsilonGreedyPolicy *>(policy_.get())) {
+      current_epsilon_ = eps_pol->epsilon();
+    } else {
+      current_epsilon_ = 0.0;
+    }
+  } else {
+    uses_default_epsilon_policy_ = true;
+    policy_ = std::make_shared<policies::EpsilonGreedyPolicy>(
+        num_actions_, to_policy_schedule(schedule_),
+        rng_.spawn().initial_seed());
+  }
+
   const usize total = static_cast<usize>(num_states_ * num_actions_);
   q_table_.assign(total, 0.0);
   visits_.assign(total, 0);
 }
 
-void BaseTabularAgent::seed(Seed new_seed) { rng_.seed(new_seed); }
+void BaseTabularAgent::seed(Seed new_seed) {
+  rng_.seed(new_seed);
+  if (policy_) {
+    policy_->seed(rng_.spawn().initial_seed());
+  }
+}
 
 void BaseTabularAgent::reset_parameters() {
   std::fill(q_table_.begin(), q_table_.end(), 0.0);
   std::fill(visits_.begin(), visits_.end(), 0);
-  current_epsilon_ = schedule_.initial_epsilon;
   history_.clear();
+  if (policy_) {
+    policy_->reset();
+  }
+  if (uses_default_epsilon_policy_) {
+    current_epsilon_ = schedule_.initial_epsilon;
+  } else if (auto *eps_pol =
+                 dynamic_cast<policies::EpsilonGreedyPolicy *>(policy_.get())) {
+    current_epsilon_ = eps_pol->epsilon();
+  } else {
+    current_epsilon_ = 0.0;
+  }
 }
 
 usize BaseTabularAgent::flat_index(StateId s, ActionId a) const {
   core::check_index_bounds(s, num_states_, "state");
   core::check_index_bounds(a, num_actions_, "action");
   return static_cast<usize>(s * num_actions_ + a);
+}
+
+std::span<const Scalar> BaseTabularAgent::state_q_row(StateId s) const {
+  core::check_index_bounds(s, num_states_, "state");
+  const usize row = static_cast<usize>(s * num_actions_);
+  return std::span<const Scalar>(q_table_.data() + row,
+                                 static_cast<usize>(num_actions_));
 }
 
 void BaseTabularAgent::validate_env_dimensions(
@@ -101,11 +157,34 @@ ActionId BaseTabularAgent::select_action(StateId state, Scalar epsilon) {
   return greedy_action(state);
 }
 
+void BaseTabularAgent::sync_policy_episode(i64 global_ep) {
+  if (uses_default_epsilon_policy_) {
+    current_epsilon_ = schedule_.value_at(global_ep);
+    while (policy_->episode_count() < global_ep) {
+      policy_->on_episode_end();
+    }
+  } else {
+    if (global_ep > 0) {
+      policy_->on_episode_end();
+    }
+    if (auto *eps_pol =
+            dynamic_cast<policies::EpsilonGreedyPolicy *>(policy_.get())) {
+      current_epsilon_ = eps_pol->epsilon();
+    } else {
+      current_epsilon_ = 0.0;
+    }
+  }
+}
+
+ActionId BaseTabularAgent::select_policy_action(StateId state) {
+  return policy_->select_action(state_q_row(state));
+}
+
 ActionId BaseTabularAgent::predict(StateId state, bool deterministic) {
   if (deterministic) {
     return greedy_action(state);
   }
-  return select_action(state, current_epsilon_);
+  return select_policy_action(state);
 }
 
 Scalar BaseTabularAgent::max_q(StateId s) const {
@@ -131,15 +210,22 @@ Scalar BaseTabularAgent::expected_q(StateId s, Scalar epsilon) const {
   return total;
 }
 
-TabularStateExplanation BaseTabularAgent::explain_state(StateId state) const {
-  core::check_index_bounds(state, num_states_, "state");
+Scalar BaseTabularAgent::policy_expected_q(StateId s) const {
+  const auto q_row = state_q_row(s);
+  const auto probs = policy_->action_probs(q_row);
+  Scalar total = 0.0;
+  for (usize a = 0; a < static_cast<usize>(num_actions_); ++a) {
+    total += probs[a] * q_row[a];
+  }
+  return total;
+}
 
+TabularStateExplanation BaseTabularAgent::explain_state(StateId state) const {
+  const auto q_row = state_q_row(state);
   const usize row = static_cast<usize>(state * num_actions_);
   const ActionId best_a = greedy_action(state);
-  const Scalar best_q = q_table_[row + static_cast<usize>(best_a)];
-  const Scalar explore_prob =
-      current_epsilon_ / static_cast<Scalar>(num_actions_);
-  const Scalar greedy_prob = (1.0 - current_epsilon_) + explore_prob;
+  const Scalar best_q = q_row[static_cast<usize>(best_a)];
+  const auto probs = policy_->action_probs(q_row);
 
   TabularStateExplanation exp;
   exp.state = state;
@@ -151,12 +237,13 @@ TabularStateExplanation BaseTabularAgent::explain_state(StateId state) const {
   Scalar entropy = 0.0;
 
   for (ActionId a = 0; a < num_actions_; ++a) {
-    const usize idx = row + static_cast<usize>(a);
-    const Scalar q = q_table_[idx];
+    const usize a_idx = static_cast<usize>(a);
+    const usize idx = row + a_idx;
+    const Scalar q = q_row[a_idx];
     const i64 n_sa = visits_[idx];
     total_visits += n_sa;
 
-    const Scalar pi_a = (a == best_a) ? greedy_prob : explore_prob;
+    const Scalar pi_a = probs[a_idx];
     if (pi_a > 1e-15) {
       entropy -= pi_a * std::log(pi_a);
     }
@@ -181,7 +268,7 @@ TabularStateExplanation BaseTabularAgent::explain_state(StateId state) const {
   oss << "State " << state << " (visits=" << total_visits
       << ", uncertainty=" << exp.uncertainty_score
       << "): greedy action=" << best_a << " with Q=" << best_q
-      << " (eps=" << current_epsilon_ << ").";
+      << " (policy=" << policy_->name() << ").";
   exp.summary = oss.str();
 
   return exp;
@@ -192,9 +279,10 @@ TabularStateExplanation BaseTabularAgent::explain_state(StateId state) const {
 MonteCarloAgent::MonteCarloAgent(i64 num_states, i64 num_actions,
                                  Scalar discount_factor, bool first_visit,
                                  Scalar step_size, EpsilonSchedule schedule,
-                                 Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                                 Seed seed,
+                                 std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       first_visit_(first_visit), alpha_(step_size),
       return_counts_(static_cast<usize>(num_states * num_actions), 0) {
   if (alpha_ >= 0.0) {
@@ -266,14 +354,14 @@ void MonteCarloAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     trajectory.clear();
     StateId s = env.reset();
     Scalar ep_return = 0.0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
-      const ActionId a = select_action(s, current_epsilon_);
+      const ActionId a = select_policy_action(s);
       const auto out = env.step(a);
       trajectory.push_back(DiscreteTransition{
           .state = s,
@@ -301,9 +389,9 @@ void MonteCarloAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
 SarsaAgent::SarsaAgent(i64 num_states, i64 num_actions, Scalar learning_rate,
                        Scalar discount_factor, EpsilonSchedule schedule,
-                       Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                       Seed seed, std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       alpha_(learning_rate) {
   validate_learning_rate(alpha_);
 }
@@ -334,17 +422,17 @@ void SarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
-    ActionId a = select_action(s, current_epsilon_);
+    ActionId a = select_policy_action(s);
     Scalar ep_return = 0.0;
     Scalar td_sum = 0.0;
     i64 steps = 0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
       const auto out = env.step(a);
-      const ActionId a_next = select_action(out.next_state, current_epsilon_);
+      const ActionId a_next = select_policy_action(out.next_state);
       td_sum +=
           update_step(s, a, out.reward, out.next_state, a_next, out.flags);
 
@@ -370,9 +458,10 @@ void SarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
 QLearningAgent::QLearningAgent(i64 num_states, i64 num_actions,
                                Scalar learning_rate, Scalar discount_factor,
-                               EpsilonSchedule schedule, Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                               EpsilonSchedule schedule, Seed seed,
+                               std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       alpha_(learning_rate) {
   validate_learning_rate(alpha_);
 }
@@ -402,7 +491,7 @@ void QLearningAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
     Scalar ep_return = 0.0;
@@ -410,7 +499,7 @@ void QLearningAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
     i64 steps = 0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
-      const ActionId a = select_action(s, current_epsilon_);
+      const ActionId a = select_policy_action(s);
       const auto out = env.step(a);
       td_sum += update_step(s, a, out.reward, out.next_state, out.flags);
 
@@ -436,9 +525,10 @@ void QLearningAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 ExpectedSarsaAgent::ExpectedSarsaAgent(i64 num_states, i64 num_actions,
                                        Scalar learning_rate,
                                        Scalar discount_factor,
-                                       EpsilonSchedule schedule, Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+                                       EpsilonSchedule schedule, Seed seed,
+                                       std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       alpha_(learning_rate) {
   validate_learning_rate(alpha_);
 }
@@ -447,12 +537,18 @@ Scalar ExpectedSarsaAgent::update_step(StateId s, ActionId a, Scalar reward,
                                        StateId s_next, StepFlags flags,
                                        Scalar policy_epsilon) {
   core::check_finite(reward, "reward");
-  core::check_probability(policy_epsilon, "policy_epsilon");
   core::check_index_bounds(s_next, num_states_, "next_state");
   const usize idx = flat_index(s, a);
 
-  const Scalar bootstrap =
-      flags.terminated ? 0.0 : expected_q(s_next, policy_epsilon);
+  Scalar bootstrap = 0.0;
+  if (!flags.terminated) {
+    if (policy_epsilon >= 0.0) {
+      core::check_probability(policy_epsilon, "policy_epsilon");
+      bootstrap = expected_q(s_next, policy_epsilon);
+    } else {
+      bootstrap = policy_expected_q(s_next);
+    }
+  }
   const Scalar target = reward + gamma_ * bootstrap;
   const Scalar td_error = target - q_table_[idx];
 
@@ -471,7 +567,7 @@ void ExpectedSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
     Scalar ep_return = 0.0;
@@ -479,10 +575,9 @@ void ExpectedSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
     i64 steps = 0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
-      const ActionId a = select_action(s, current_epsilon_);
+      const ActionId a = select_policy_action(s);
       const auto out = env.step(a);
-      td_sum += update_step(s, a, out.reward, out.next_state, out.flags,
-                            current_epsilon_);
+      td_sum += update_step(s, a, out.reward, out.next_state, out.flags);
 
       ep_return += out.reward;
       ++steps;
@@ -503,12 +598,12 @@ void ExpectedSarsaAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
 // --- 5. DoubleQLearningAgent ---
 
-DoubleQLearningAgent::DoubleQLearningAgent(i64 num_states, i64 num_actions,
-                                           Scalar learning_rate,
-                                           Scalar discount_factor,
-                                           EpsilonSchedule schedule, Seed seed)
-    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule,
-                       seed),
+DoubleQLearningAgent::DoubleQLearningAgent(
+    i64 num_states, i64 num_actions, Scalar learning_rate,
+    Scalar discount_factor, EpsilonSchedule schedule, Seed seed,
+    std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
       alpha_(learning_rate),
       q_a_(static_cast<usize>(num_states * num_actions), 0.0),
       q_b_(static_cast<usize>(num_states * num_actions), 0.0) {
@@ -530,7 +625,6 @@ Scalar DoubleQLearningAgent::update_step(StateId s, ActionId a, Scalar reward,
 
   Scalar td_error = 0.0;
   if (rng_.bernoulli(0.5)) {
-    // Update Q_A using argmax from Q_A evaluated on Q_B
     Scalar bootstrap = 0.0;
     if (!flags.terminated) {
       ActionId best_a = 0;
@@ -547,7 +641,6 @@ Scalar DoubleQLearningAgent::update_step(StateId s, ActionId a, Scalar reward,
     td_error = (reward + gamma_ * bootstrap) - q_a_[idx];
     q_a_[idx] += alpha_ * td_error;
   } else {
-    // Update Q_B using argmax from Q_B evaluated on Q_A
     Scalar bootstrap = 0.0;
     if (!flags.terminated) {
       ActionId best_b = 0;
@@ -565,7 +658,6 @@ Scalar DoubleQLearningAgent::update_step(StateId s, ActionId a, Scalar reward,
     q_b_[idx] += alpha_ * td_error;
   }
 
-  // Keep combined q_table_ synchronized as 0.5 * (Q_A + Q_B)
   q_table_[idx] = 0.5 * (q_a_[idx] + q_b_[idx]);
   ++visits_[idx];
   return std::abs(td_error);
@@ -581,7 +673,7 @@ void DoubleQLearningAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
 
   for (i64 ep = 0; ep < episodes; ++ep) {
     const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
-    current_epsilon_ = schedule_.value_at(global_ep);
+    sync_policy_episode(global_ep);
 
     StateId s = env.reset();
     Scalar ep_return = 0.0;
@@ -589,7 +681,7 @@ void DoubleQLearningAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
     i64 steps = 0;
 
     for (i64 step = 0; step < max_steps_per_episode; ++step) {
-      const ActionId a = select_action(s, current_epsilon_);
+      const ActionId a = select_policy_action(s);
       const auto out = env.step(a);
       td_sum += update_step(s, a, out.reward, out.next_state, out.flags);
 

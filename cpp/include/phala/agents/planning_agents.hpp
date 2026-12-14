@@ -34,7 +34,8 @@ public:
   NStepSarsaAgent(i64 num_states, i64 num_actions, i64 n_steps = 4,
                   Scalar learning_rate = 0.1, Scalar discount_factor = 0.99,
                   EpsilonSchedule schedule = {},
-                  Seed seed = random::Rng::default_seed());
+                  Seed seed = random::Rng::default_seed(),
+                  std::shared_ptr<policies::Policy> policy = nullptr);
 
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
@@ -59,7 +60,8 @@ public:
   DynaQAgent(i64 num_states, i64 num_actions, i64 planning_steps = 10,
              Scalar learning_rate = 0.1, Scalar discount_factor = 0.99,
              EpsilonSchedule schedule = {},
-             Seed seed = random::Rng::default_seed());
+             Seed seed = random::Rng::default_seed(),
+             std::shared_ptr<policies::Policy> policy = nullptr);
 
   void reset_parameters() override;
   void fit(env::DiscreteEnvironment &env, i64 episodes,

@@ -3,12 +3,14 @@
 
 #pragma once
 
+#include <memory>
 #include <span>
 #include <vector>
 
 #include "phala/agents/agent_types.hpp"
 #include "phala/core/types.hpp"
 #include "phala/env/environment.hpp"
+#include "phala/policies/policy.hpp"
 #include "phala/random/rng.hpp"
 
 namespace phala::agents {
@@ -17,7 +19,8 @@ class BaseTabularAgent {
 public:
   BaseTabularAgent(i64 num_states, i64 num_actions,
                    Scalar discount_factor = 0.99, EpsilonSchedule schedule = {},
-                   Seed seed = random::Rng::default_seed());
+                   Seed seed = random::Rng::default_seed(),
+                   std::shared_ptr<policies::Policy> policy = nullptr);
 
   virtual ~BaseTabularAgent() = default;
 
@@ -33,6 +36,9 @@ public:
   [[nodiscard]] const EpsilonSchedule &epsilon_schedule() const noexcept {
     return schedule_;
   }
+  [[nodiscard]] std::shared_ptr<policies::Policy> policy() const noexcept {
+    return policy_;
+  }
   [[nodiscard]] const TrainingHistory &history() const noexcept {
     return history_;
   }
@@ -46,6 +52,7 @@ public:
 
   [[nodiscard]] ActionId greedy_action(StateId state) const;
   [[nodiscard]] ActionId select_action(StateId state, Scalar epsilon);
+  [[nodiscard]] ActionId select_policy_action(StateId state);
   [[nodiscard]] ActionId predict(StateId state, bool deterministic = true);
 
   virtual void fit(env::DiscreteEnvironment &env, i64 episodes,
@@ -56,8 +63,11 @@ public:
 
 protected:
   [[nodiscard]] usize flat_index(StateId s, ActionId a) const;
+  [[nodiscard]] std::span<const Scalar> state_q_row(StateId s) const;
   [[nodiscard]] Scalar max_q(StateId s) const;
   [[nodiscard]] Scalar expected_q(StateId s, Scalar epsilon) const;
+  [[nodiscard]] Scalar policy_expected_q(StateId s) const;
+  void sync_policy_episode(i64 global_ep);
   void validate_env_dimensions(const env::DiscreteEnvironment &env) const;
 
   i64 num_states_;
@@ -66,6 +76,8 @@ protected:
   EpsilonSchedule schedule_;
   Scalar current_epsilon_;
   random::Rng rng_;
+  std::shared_ptr<policies::Policy> policy_;
+  bool uses_default_epsilon_policy_{true};
 
   std::vector<Scalar> q_table_;
   std::vector<i64> visits_;
@@ -79,13 +91,13 @@ public:
       i64 num_states, i64 num_actions, Scalar discount_factor = 0.99,
       bool first_visit = true,
       Scalar step_size = -1.0, // < 0 uses exact 1/N(s,a) sample average
-      EpsilonSchedule schedule = {}, Seed seed = random::Rng::default_seed());
+      EpsilonSchedule schedule = {}, Seed seed = random::Rng::default_seed(),
+      std::shared_ptr<policies::Policy> policy = nullptr);
 
   void reset_parameters() override;
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
 
-  // Single-episode update kernel (enables custom Python Environment rollouts)
   Scalar update_episode(std::span<const DiscreteTransition> trajectory);
 
   [[nodiscard]] bool first_visit() const noexcept { return first_visit_; }
@@ -102,7 +114,8 @@ class SarsaAgent final : public BaseTabularAgent {
 public:
   SarsaAgent(i64 num_states, i64 num_actions, Scalar learning_rate = 0.1,
              Scalar discount_factor = 0.99, EpsilonSchedule schedule = {},
-             Seed seed = random::Rng::default_seed());
+             Seed seed = random::Rng::default_seed(),
+             std::shared_ptr<policies::Policy> policy = nullptr);
 
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
@@ -121,7 +134,8 @@ class QLearningAgent final : public BaseTabularAgent {
 public:
   QLearningAgent(i64 num_states, i64 num_actions, Scalar learning_rate = 0.1,
                  Scalar discount_factor = 0.99, EpsilonSchedule schedule = {},
-                 Seed seed = random::Rng::default_seed());
+                 Seed seed = random::Rng::default_seed(),
+                 std::shared_ptr<policies::Policy> policy = nullptr);
 
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
@@ -141,13 +155,14 @@ public:
   ExpectedSarsaAgent(i64 num_states, i64 num_actions,
                      Scalar learning_rate = 0.1, Scalar discount_factor = 0.99,
                      EpsilonSchedule schedule = {},
-                     Seed seed = random::Rng::default_seed());
+                     Seed seed = random::Rng::default_seed(),
+                     std::shared_ptr<policies::Policy> policy = nullptr);
 
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
 
   Scalar update_step(StateId s, ActionId a, Scalar reward, StateId s_next,
-                     StepFlags flags, Scalar policy_epsilon);
+                     StepFlags flags, Scalar policy_epsilon = -1.0);
 
   [[nodiscard]] Scalar learning_rate() const noexcept { return alpha_; }
 
@@ -163,7 +178,8 @@ public:
                        Scalar learning_rate = 0.1,
                        Scalar discount_factor = 0.99,
                        EpsilonSchedule schedule = {},
-                       Seed seed = random::Rng::default_seed());
+                       Seed seed = random::Rng::default_seed(),
+                       std::shared_ptr<policies::Policy> policy = nullptr);
 
   void reset_parameters() override;
   void fit(env::DiscreteEnvironment &env, i64 episodes,

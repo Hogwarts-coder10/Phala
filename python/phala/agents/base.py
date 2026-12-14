@@ -17,6 +17,7 @@ from phala.env.base import Environment
 from phala.env.classic import CliffWalking, FrozenLake, GridWorld, MultiArmedBandit
 from phala.env.mdp import MdpEnvironment
 from phala.env.spaces import Discrete
+from phala.policies.base import BasePolicy
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,17 @@ class EpsilonSchedule:
 def resolve_agent_seed(seed: int | None) -> int:
     validated = validate_seed(seed, "seed")
     return validated if validated is not None else _core.CppRng.default_seed()
+
+
+def resolve_cpp_policy(policy: BasePolicy | None) -> _core.CppPolicy | None:
+    if policy is None:
+        return None
+    if not isinstance(policy, BasePolicy):
+        raise TypeError(f"Expected BasePolicy or None, got {type(policy).__name__}")
+    cpp_pol = getattr(policy, "_cpp_policy", None)
+    if cpp_pol is None:
+        raise TypeError(f"Policy {type(policy).__name__} does not expose a C++ backend policy")
+    return cpp_pol
 
 
 def format_tabular_explanation(cpp_exp: _core.CppTabularStateExplanation) -> dict[str, Any]:
@@ -81,6 +93,7 @@ class BaseTabularAgent(ABC):
     """Abstract base class for white-box C++20-backed tabular RL agents."""
 
     _cpp: Any
+    _behavior_policy: BasePolicy | None = None
 
     @property
     def num_states(self) -> int:
@@ -97,6 +110,11 @@ class BaseTabularAgent(ABC):
     @property
     def current_epsilon(self) -> float:
         return float(self._cpp.current_epsilon)
+
+    @property
+    def behavior_policy(self) -> BasePolicy | None:
+        """Optional explicit exploration policy attached to this agent."""
+        return self._behavior_policy
 
     @property
     def q_table(self) -> npt.NDArray[np.float64]:
@@ -135,6 +153,10 @@ class BaseTabularAgent(ABC):
                 f"Environment spaces ({env.observation_space.n}, {env.action_space.n}) "
                 f"do not match agent ({self.num_states}, {self.num_actions})"
             )
+
+    def _advance_python_episode_policy(self, episode: int) -> None:
+        if episode > 0:
+            self._cpp.policy.on_episode_end()
 
     def _try_fast_cpp_fit(
         self,
@@ -182,7 +204,7 @@ class BaseTabularAgent(ABC):
         return self
 
     def predict(self, state: StateId, deterministic: bool = True) -> ActionId:
-        """Select greedy (`deterministic=True`) or epsilon-greedy (`deterministic=False`) action."""
+        """Select greedy (`deterministic=True`) or policy-sampled (`deterministic=False`) action."""
         return int(self._cpp.predict(int(state), bool(deterministic)))
 
     def explain(self, state: StateId) -> dict[str, Any]:

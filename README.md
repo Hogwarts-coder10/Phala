@@ -11,8 +11,11 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
 * **Exact Dynamic Programming (`phala.dp`):**
   * `PolicyEvaluation`, `PolicyIteration`, and Gauss-Seidel `ValueIteration` operating over sparse transition adjacency lists in C++20.
   * `.explain(state)` breaks down every action's Q-value into individual stochastic transition branches $(s' \mid s, a)$ with probabilities, immediate rewards, discounted future values, and action advantages.
+* **Standalone Exploration Policies (`phala.policies`):**
+  * Decoupled C++20 action-selection strategies: `RandomPolicy`, `GreedyPolicy` (with uniform tie-breaking), `EpsilonGreedyPolicy`, and numerically stable `SoftmaxPolicy` (Boltzmann exploration).
+  * Configurable static parameters or `PolicySchedule` exponential/linear episode decay, `.explain(q_values)` entropy diagnostics, and plug-and-play `policy=` composition across all agents.
 * **Model-Free Tabular Control (`phala.agents`):**
-  * `MonteCarloControl` (first-visit and every-visit $\epsilon$-soft), `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning`.
+  * `MonteCarloControl` (first-visit and every-visit), `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning`.
   * Native C++20 rollout loops for all built-in environments plus seamless fallback for custom pure-Python `Environment` subclasses.
   * `.explain(state)` reports per-action Q-values (`Q_A` and `Q_B` for Double Q-Learning), advantages, visit counts $N(s, a)$, policy entropy, and epistemic uncertainty $1 / \sqrt{N(s) + 1}$.
 * **Multi-Step TD & Model-Based Planning (`phala.agents`):**
@@ -103,6 +106,35 @@ for act in exp["actions"]:
     print(act["action"], act["q_value"], act["learned_model"])
 ```
 
+### 4. Standalone Exploration Policies & Agent Composition (`phala.policies`)
+
+```python
+import numpy as np
+from phala.agents import ExpectedSARSA
+from phala.env import GridWorld
+from phala.policies import GreedyPolicy, PolicySchedule, SoftmaxPolicy
+
+# Standalone policy diagnostics & tie-breaking
+q_vals = np.array([0.4, 1.8, 1.8, -0.5])
+greedy = GreedyPolicy(num_actions=4, seed=42)
+print("Tie-broken probs:", greedy.action_probs(q_vals))  # [0.0, 0.5, 0.5, 0.0]
+
+# Plug a scheduled Boltzmann (Softmax) policy directly into any agent
+boltzmann = SoftmaxPolicy(
+    num_actions=4,
+    schedule=PolicySchedule(initial=1.0, minimum=0.05, decay_rate=0.985, mode="exponential"),
+    seed=42,
+)
+env = GridWorld(rows=4, cols=4, seed=42)
+agent = ExpectedSARSA(16, 4, learning_rate=0.2, discount_factor=0.99, policy=boltzmann, seed=42).fit(
+    env, episodes=300
+)
+
+exp = agent.explain(0)
+print(exp["summary"])
+print("Policy entropy at state 0:", exp["policy_entropy"])
+```
+
 ---
 
 ## Performance Highlights
@@ -119,3 +151,4 @@ See [`benchmarks/README.md`](benchmarks/README.md) for full methodology, hardwar
 ## License
 
 Apache License 2.0 — Copyright (c) 2026 V SS Karthik.
+
