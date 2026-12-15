@@ -15,6 +15,7 @@
 #include "phala/agents/agent_types.hpp"
 #include "phala/agents/planning_agents.hpp"
 #include "phala/agents/tabular_agents.hpp"
+#include "phala/agents/trace_agents.hpp"
 #include "phala/core/types.hpp"
 #include "phala/core/version.hpp"
 #include "phala/dp/dp_types.hpp"
@@ -563,6 +564,41 @@ NB_MODULE(_core, m) {
               "trajectory"_a);
   bind_common_tabular_agent_methods<phala::agents::MonteCarloAgent>(mc_cls);
 
+  auto off_mc_cls =
+      nb::class_<phala::agents::OffPolicyMonteCarloAgent>(
+          m, "CppOffPolicyMonteCarloAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, bool,
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
+               "num_states"_a, "num_actions"_a, "discount_factor"_a = 0.99,
+               "weighted"_a = true,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
+          .def_prop_ro("weighted",
+                       &phala::agents::OffPolicyMonteCarloAgent::weighted)
+          .def(
+              "update_episode",
+              [](phala::agents::OffPolicyMonteCarloAgent &self,
+                 const std::vector<phala::DiscreteTransition> &trajectory) {
+                return self.update_episode(trajectory);
+              },
+              "trajectory"_a)
+          .def(
+              "cumulative_weights_view",
+              [](phala::agents::OffPolicyMonteCarloAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.cumulative_weights().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::OffPolicyMonteCarloAgent>(
+      off_mc_cls);
+
   auto sarsa_cls =
       nb::class_<phala::agents::SarsaAgent>(m, "CppSarsaAgent")
           .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
@@ -764,6 +800,171 @@ NB_MODULE(_core, m) {
               },
               nb::rv_policy::reference_internal);
   bind_common_tabular_agent_methods<phala::agents::DynaQAgent>(dyna_cls);
+
+  // --- M8: Prioritized Sweeping & Eligibility Traces ---
+
+  auto ps_cls =
+      nb::class_<phala::agents::PrioritizedSweepingAgent>(
+          m, "CppPrioritizedSweepingAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::i64, phala::Scalar,
+                        phala::Scalar, phala::Scalar,
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
+               "num_states"_a, "num_actions"_a, "planning_steps"_a = 10,
+               "priority_threshold"_a = 1e-4, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
+          .def_prop_ro("planning_steps",
+                       &phala::agents::PrioritizedSweepingAgent::planning_steps)
+          .def_prop_ro(
+              "priority_threshold",
+              &phala::agents::PrioritizedSweepingAgent::priority_threshold)
+          .def_prop_ro("learning_rate",
+                       &phala::agents::PrioritizedSweepingAgent::learning_rate)
+          .def_prop_ro(
+              "observed_pair_count",
+              &phala::agents::PrioritizedSweepingAgent::observed_pair_count)
+          .def_prop_ro("queue_size",
+                       &phala::agents::PrioritizedSweepingAgent::queue_size)
+          .def("update_step",
+               &phala::agents::PrioritizedSweepingAgent::update_step, "s"_a,
+               "a"_a, "reward"_a, "s_next"_a, "flags"_a)
+          .def("explain_dyna_state",
+               &phala::agents::PrioritizedSweepingAgent::explain_dyna_state,
+               "state"_a)
+          .def(
+              "model_known_view",
+              [](phala::agents::PrioritizedSweepingAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::u8, nb::ndim<2>>(
+                    self.model_known().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_next_state_view",
+              [](phala::agents::PrioritizedSweepingAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::StateId,
+                                   nb::ndim<2>>(self.model_next_state().data(),
+                                                2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_reward_view",
+              [](phala::agents::PrioritizedSweepingAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.model_reward().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal)
+          .def(
+              "model_terminated_view",
+              [](phala::agents::PrioritizedSweepingAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::u8, nb::ndim<2>>(
+                    self.model_terminated().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::PrioritizedSweepingAgent>(
+      ps_cls);
+
+  nb::enum_<phala::agents::TraceMode>(m, "CppTraceMode")
+      .value("Accumulating", phala::agents::TraceMode::Accumulating)
+      .value("Replacing", phala::agents::TraceMode::Replacing);
+
+  auto sarsa_lambda_cls =
+      nb::class_<phala::agents::SarsaLambdaAgent>(m, "CppSarsaLambdaAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::Scalar, phala::agents::TraceMode,
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99, "lambda"_a = 0.8,
+               "trace_mode"_a = phala::agents::TraceMode::Accumulating,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
+          .def("reset_traces", &phala::agents::SarsaLambdaAgent::reset_traces)
+          .def_prop_ro("learning_rate",
+                       &phala::agents::SarsaLambdaAgent::learning_rate)
+          .def_prop_ro("lambda_", &phala::agents::SarsaLambdaAgent::lambda)
+          .def_prop_ro("trace_mode",
+                       &phala::agents::SarsaLambdaAgent::trace_mode)
+          .def_prop_ro("active_trace_count",
+                       &phala::agents::SarsaLambdaAgent::active_trace_count)
+          .def("update_step", &phala::agents::SarsaLambdaAgent::update_step,
+               "s"_a, "a"_a, "reward"_a, "s_next"_a, "a_next"_a, "flags"_a)
+          .def(
+              "eligibility_traces_view",
+              [](phala::agents::SarsaLambdaAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.eligibility_traces().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::SarsaLambdaAgent>(
+      sarsa_lambda_cls);
+
+  auto watkins_lambda_cls =
+      nb::class_<phala::agents::WatkinsQLambdaAgent>(m,
+                                                     "CppWatkinsQLambdaAgent")
+          .def(nb::init<phala::i64, phala::i64, phala::Scalar, phala::Scalar,
+                        phala::Scalar, phala::agents::TraceMode,
+                        phala::agents::EpsilonSchedule, phala::Seed,
+                        std::shared_ptr<phala::policies::Policy>>(),
+               "num_states"_a, "num_actions"_a, "learning_rate"_a = 0.1,
+               "discount_factor"_a = 0.99, "lambda"_a = 0.8,
+               "trace_mode"_a = phala::agents::TraceMode::Accumulating,
+               "schedule"_a = phala::agents::EpsilonSchedule{},
+               "seed"_a = phala::random::Rng::default_seed(),
+               "policy"_a = nullptr)
+          .def("reset_traces",
+               &phala::agents::WatkinsQLambdaAgent::reset_traces)
+          .def_prop_ro("learning_rate",
+                       &phala::agents::WatkinsQLambdaAgent::learning_rate)
+          .def_prop_ro("lambda_", &phala::agents::WatkinsQLambdaAgent::lambda)
+          .def_prop_ro("trace_mode",
+                       &phala::agents::WatkinsQLambdaAgent::trace_mode)
+          .def_prop_ro("active_trace_count",
+                       &phala::agents::WatkinsQLambdaAgent::active_trace_count)
+          .def("update_step", &phala::agents::WatkinsQLambdaAgent::update_step,
+               "s"_a, "a"_a, "reward"_a, "s_next"_a, "a_next"_a, "flags"_a)
+          .def(
+              "eligibility_traces_view",
+              [](phala::agents::WatkinsQLambdaAgent &self) {
+                const phala::usize s =
+                    static_cast<phala::usize>(self.num_states());
+                const phala::usize a =
+                    static_cast<phala::usize>(self.num_actions());
+                phala::usize shape[2] = {s, a};
+                return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                    self.eligibility_traces().data(), 2, shape, nb::handle());
+              },
+              nb::rv_policy::reference_internal);
+  bind_common_tabular_agent_methods<phala::agents::WatkinsQLambdaAgent>(
+      watkins_lambda_cls);
 
   // --- M7: Standalone Policies ---
 

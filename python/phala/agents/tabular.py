@@ -71,6 +71,63 @@ class MonteCarloControl(BaseTabularAgent):
             self._cpp.update_episode(trajectory)
 
 
+class OffPolicyMonteCarloControl(BaseTabularAgent):
+    """Off-policy Monte Carlo Control via Ordinary or Weighted Importance Sampling."""
+
+    def __init__(
+        self,
+        num_states: int,
+        num_actions: int,
+        discount_factor: float = 0.99,
+        weighted: bool = True,
+        schedule: EpsilonSchedule | None = None,
+        seed: int | None = None,
+        policy: BasePolicy | None = None,
+    ) -> None:
+        self._behavior_policy = policy
+        self._cpp = _core.CppOffPolicyMonteCarloAgent(
+            int(num_states),
+            int(num_actions),
+            float(discount_factor),
+            bool(weighted),
+            _resolve_schedule(schedule),
+            resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
+        )
+
+    @property
+    def weighted(self) -> bool:
+        """Whether weighted importance sampling (`True`) or ordinary IS (`False`) is used."""
+        return bool(self._cpp.weighted)
+
+    @property
+    def cumulative_weights(self) -> npt.NDArray[np.float64]:
+        """Zero-copy `(S, A)` cumulative importance weights `C(s, a)`."""
+        return np.asarray(self._cpp.cumulative_weights_view())
+
+    def _fit_python_env(
+        self,
+        env: Environment,
+        episodes: int,
+        max_steps_per_episode: int,
+    ) -> None:
+        for ep in range(episodes):
+            self._advance_python_episode_policy(ep)
+            s, _ = env.reset()
+            trajectory: list[_core.DiscreteTransition] = []
+            for _ in range(max_steps_per_episode):
+                a = int(self._cpp.select_policy_action(int(s)))
+                res = env.step(a)
+                flags = _core.StepFlags(res.terminated, res.truncated)
+                trajectory.append(
+                    _core.DiscreteTransition(int(s), a, float(res.reward), int(res.observation), flags)
+                )
+                s = res.observation
+                if res.done:
+                    break
+            self._cpp.update_episode(trajectory)
+
+
 class SARSA(BaseTabularAgent):
     """On-policy TD(0) SARSA control agent."""
 
@@ -253,3 +310,4 @@ class DoubleQLearning(BaseTabularAgent):
                 s = res.observation
                 if res.done:
                     break
+

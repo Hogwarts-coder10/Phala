@@ -166,3 +166,101 @@ class DynaQ(BaseTabularAgent):
                 s = res.observation
                 if res.done:
                     break
+
+
+class PrioritizedSweeping(BaseTabularAgent):
+    """
+    Model-based Prioritized Sweeping agent using a Bellman-error priority queue
+    and reverse predecessor propagation.
+    """
+
+    def __init__(
+        self,
+        num_states: int,
+        num_actions: int,
+        planning_steps: int = 10,
+        priority_threshold: float = 1e-4,
+        learning_rate: float = 0.1,
+        discount_factor: float = 0.99,
+        schedule: EpsilonSchedule | None = None,
+        seed: int | None = None,
+        policy: BasePolicy | None = None,
+    ) -> None:
+        self._behavior_policy = policy
+        self._cpp = _core.CppPrioritizedSweepingAgent(
+            int(num_states),
+            int(num_actions),
+            int(planning_steps),
+            float(priority_threshold),
+            float(learning_rate),
+            float(discount_factor),
+            _resolve_schedule(schedule),
+            resolve_agent_seed(seed),
+            resolve_cpp_policy(policy),
+        )
+
+    @property
+    def planning_steps(self) -> int:
+        return int(self._cpp.planning_steps)
+
+    @property
+    def priority_threshold(self) -> float:
+        return float(self._cpp.priority_threshold)
+
+    @property
+    def observed_pair_count(self) -> int:
+        return int(self._cpp.observed_pair_count)
+
+    @property
+    def queue_size(self) -> int:
+        return int(self._cpp.queue_size)
+
+    @property
+    def learned_model(self) -> dict[str, npt.NDArray[Any]]:
+        """Zero-copy `(S, A)` views of the learned world model (`known`, `next_state`, `reward`, `terminated`)."""
+        return {
+            "known": np.asarray(self._cpp.model_known_view(), dtype=bool),
+            "next_state": np.asarray(self._cpp.model_next_state_view()),
+            "reward": np.asarray(self._cpp.model_reward_view()),
+            "terminated": np.asarray(self._cpp.model_terminated_view(), dtype=bool),
+        }
+
+    def explain(self, state: StateId) -> dict[str, Any]:
+        """Return Q-values, advantages, visit counts, and learned world-model predictions for `state`."""
+        ps_exp = self._cpp.explain_dyna_state(int(state))
+        formatted = format_tabular_explanation(ps_exp.base)
+
+        for action_dict, pred in zip(
+            formatted["actions"], ps_exp.model_predictions, strict=True
+        ):
+            known = bool(pred.known)
+            action_dict["learned_model"] = {
+                "known": known,
+                "next_state": int(pred.next_state) if known else None,
+                "reward": float(pred.reward) if known else None,
+                "terminated": bool(pred.terminated) if known else None,
+            }
+
+        formatted["observed_pair_count"] = self.observed_pair_count
+        formatted["queue_size"] = self.queue_size
+        return formatted
+
+    def _fit_python_env(
+        self,
+        env: Environment,
+        episodes: int,
+        max_steps_per_episode: int,
+    ) -> None:
+        for ep in range(episodes):
+            self._advance_python_episode_policy(ep)
+            s, _ = env.reset()
+            for _ in range(max_steps_per_episode):
+                a = int(self._cpp.select_policy_action(int(s)))
+                res = env.step(a)
+                flags = _core.StepFlags(res.terminated, res.truncated)
+                self._cpp.update_step(
+                    int(s), a, float(res.reward), int(res.observation), flags
+                )
+                s = res.observation
+                if res.done:
+                    break

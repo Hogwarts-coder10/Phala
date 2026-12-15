@@ -15,12 +15,15 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
   * Decoupled C++20 action-selection strategies: `RandomPolicy`, `GreedyPolicy` (with uniform tie-breaking), `EpsilonGreedyPolicy`, and numerically stable `SoftmaxPolicy` (Boltzmann exploration).
   * Configurable static parameters or `PolicySchedule` exponential/linear episode decay, `.explain(q_values)` entropy diagnostics, and plug-and-play `policy=` composition across all agents.
 * **Model-Free Tabular Control (`phala.agents`):**
-  * `MonteCarloControl` (first-visit and every-visit), `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning`.
+  * On-policy & off-policy control: `MonteCarloControl` (first-visit and every-visit), `OffPolicyMonteCarloControl` (ordinary and weighted importance sampling with behavior-policy coverage validation), `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning`.
   * Native C++20 rollout loops for all built-in environments plus seamless fallback for custom pure-Python `Environment` subclasses.
   * `.explain(state)` reports per-action Q-values (`Q_A` and `Q_B` for Double Q-Learning), advantages, visit counts $N(s, a)$, policy entropy, and epistemic uncertainty $1 / \sqrt{N(s) + 1}$.
-* **Multi-Step TD & Model-Based Planning (`phala.agents`):**
-  * `NStepSARSA` ($n \ge 1$) with circular trajectory buffering and clean terminal/truncated tail flushing.
-  * `DynaQ` combining direct Q-learning updates, an empirical tabular world model $\hat{M}(s, a) \to (r, s', \text{terminated})$, and $k$ simulated planning sweeps per real environment step—plus `.learned_model` and model-augmented `.explain(state)`.
+* **Eligibility Traces & Multi-Step TD (`phala.agents`):**
+  * Backward-view eligibility traces with `"accumulating"` and `"replacing"` modes: `SARSALambda` ($\text{SARSA}(\lambda)$) and `WatkinsQLambda` (cutting traces on non-greedy exploratory actions).
+  * Forward-view `NStepSARSA` ($n \ge 1$) with circular trajectory buffering and clean terminal/truncated tail flushing.
+* **Model-Based Planning (`phala.agents`):**
+  * `DynaQ` combining direct Q-learning updates, an empirical tabular world model $\hat{M}(s, a) \to (r, s', \text{terminated})$, and $k$ simulated planning sweeps per real environment step.
+  * `PrioritizedSweeping` maintaining reverse predecessor graphs and a max-heap priority queue ordered by Bellman error $|\Delta|$ to propagate high-error updates backward in a single transition.
 * **Classic & Custom Environments (`phala.env`):**
   * Deterministic and stochastic `GridWorld`, `FrozenLake` ($4 \times 4$ and $8 \times 8$), `CliffWalking`, `MultiArmedBandit`, and arbitrary `TabularMDP` / `MdpEnvironment` instances with explicit `terminated` vs. `truncated` step semantics and reproducible `SeedManager` / `CppRng` streams.
 
@@ -88,31 +91,40 @@ print("SARSA safe-path avg return:     ", np.mean(sarsa.history["episode_returns
 print("Q-Learning cliff-edge avg return:", np.mean(qlearn.history["episode_returns"][-100:]))
 ```
 
-### 3. Dyna-Q Planning & Internal World-Model Inspection
-
-```python
-from phala.agents import DynaQ, EpsilonSchedule
-from phala.env import GridWorld
-
-wall = [(1, 4), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4)]
-env = GridWorld(8, 8, (0, 0), (7, 7), obstacles=wall, step_reward=-0.02, slip_prob=0.0, seed=5)
-sched = EpsilonSchedule(initial_epsilon=0.15, min_epsilon=0.05, decay_rate=0.98)
-
-dyna = DynaQ(64, 4, planning_steps=20, learning_rate=0.25, schedule=sched, seed=21).fit(env, episodes=25)
-
-exp = dyna.explain(0)
-print(exp["summary"])
-for act in exp["actions"]:
-    print(act["action"], act["q_value"], act["learned_model"])
-```
-
-### 4. Standalone Exploration Policies & Agent Composition (`phala.policies`)
+### 3. Eligibility Traces & Prioritized Sweeping Planning
 
 ```python
 import numpy as np
-from phala.agents import ExpectedSARSA
+from phala.agents import EpsilonSchedule, PrioritizedSweeping, SARSALambda
 from phala.env import GridWorld
-from phala.policies import GreedyPolicy, PolicySchedule, SoftmaxPolicy
+
+# Replacing-trace SARSA(lambda) on 4x4 GridWorld
+gw = GridWorld(4, 4, (0, 0), (3, 3), obstacles=[(1, 1)], step_reward=-0.04, slip_prob=0.0, seed=42)
+sched = EpsilonSchedule(initial_epsilon=1.0, min_epsilon=0.05, decay_rate=0.98)
+
+sarsa_l = SARSALambda(
+    16, 4, learning_rate=0.2, discount_factor=0.99, lambda_=0.8, trace_mode="replacing", schedule=sched, seed=7
+).fit(gw, episodes=250)
+print("SARSA(lambda) avg return:", np.mean(sarsa_l.history["episode_returns"][-30:]))
+
+# Prioritized Sweeping on an 8x8 barrier maze
+wall = [(1, 4), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4)]
+maze = GridWorld(8, 8, (0, 0), (7, 7), obstacles=wall, step_reward=-0.02, slip_prob=0.0, seed=5)
+ps_sched = EpsilonSchedule(initial_epsilon=0.15, min_epsilon=0.05, decay_rate=0.98)
+
+ps = PrioritizedSweeping(
+    64, 4, planning_steps=25, priority_threshold=1e-4, learning_rate=0.25, discount_factor=0.99, schedule=ps_sched, seed=21
+).fit(maze, episodes=20)
+print("PrioritizedSweeping summary:", ps.explain(0)["summary"])
+```
+
+### 4. Standalone Exploration Policies & Off-Policy Importance Sampling (`phala.policies`)
+
+```python
+import numpy as np
+from phala.agents import ExpectedSARSA, OffPolicyMonteCarloControl
+from phala.env import GridWorld
+from phala.policies import GreedyPolicy, PolicySchedule, RandomPolicy, SoftmaxPolicy
 
 # Standalone policy diagnostics & tie-breaking
 q_vals = np.array([0.4, 1.8, 1.8, -0.5])
@@ -129,10 +141,12 @@ env = GridWorld(rows=4, cols=4, seed=42)
 agent = ExpectedSARSA(16, 4, learning_rate=0.2, discount_factor=0.99, policy=boltzmann, seed=42).fit(
     env, episodes=300
 )
+print("Policy entropy at state 0:", agent.explain(0)["policy_entropy"])
 
-exp = agent.explain(0)
-print(exp["summary"])
-print("Policy entropy at state 0:", exp["policy_entropy"])
+# Off-policy Monte Carlo control via Weighted Importance Sampling from a random behavior policy
+gw3 = GridWorld(3, 3, (0, 0), (2, 2), step_reward=-0.04, slip_prob=0.0, seed=42)
+opmc = OffPolicyMonteCarloControl(9, 4, discount_factor=0.99, weighted=True, policy=RandomPolicy(4, seed=123), seed=123)
+opmc.fit(gw3, episodes=1500)
 ```
 
 ---
@@ -151,4 +165,3 @@ See [`benchmarks/README.md`](benchmarks/README.md) for full methodology, hardwar
 ## License
 
 Apache License 2.0 — Copyright (c) 2026 V SS Karthik.
-

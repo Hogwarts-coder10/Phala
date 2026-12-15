@@ -11,8 +11,12 @@ from phala.agents import (
     ExpectedSARSA,
     MonteCarloControl,
     NStepSARSA,
+    OffPolicyMonteCarloControl,
+    PrioritizedSweeping,
     QLearning,
     SARSA,
+    SARSALambda,
+    WatkinsQLambda,
 )
 
 from phala.core import (
@@ -77,12 +81,15 @@ __all__ = [
     "MonteCarloControl",
     "MultiArmedBandit",
     "NStepSARSA",
+    "OffPolicyMonteCarloControl",
     "PolicyEvaluation",
     "PolicyIteration",
     "PolicySchedule",
+    "PrioritizedSweeping",
     "QLearning",
     "RandomPolicy",
     "SARSA",
+    "SARSALambda",
     "SeedManager",
     "SoftmaxPolicy",
     "Space",
@@ -91,8 +98,10 @@ __all__ = [
     "TabularMDP",
     "Transition",
     "ValueIteration",
+    "WatkinsQLambda",
     "__version__",
     "core_version",
     "cpp_standard",
     "cpp_version",
 ]
+

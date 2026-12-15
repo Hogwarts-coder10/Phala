@@ -27,6 +27,7 @@ add_library(phala_core STATIC
     cpp/src/dp/solvers.cpp
     cpp/src/agents/tabular_agents.cpp
     cpp/src/agents/planning_agents.cpp
+    cpp/src/agents/trace_agents.cpp
     cpp/src/policies/policy.cpp
 )
 
@@ -77,6 +78,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_m4_agents.cpp
         cpp/tests/test_m5_planning.cpp
         cpp/tests/test_policies.cpp
+        cpp/tests/test_m8_traces_planning.cpp
     )
 
     target_link_libraries(test_core

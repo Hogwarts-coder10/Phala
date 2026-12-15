@@ -109,6 +109,33 @@ private:
   std::vector<i64> return_counts_;
 };
 
+// 1b. Off-Policy Monte Carlo Control (Ordinary or Weighted Importance Sampling)
+class OffPolicyMonteCarloAgent final : public BaseTabularAgent {
+public:
+  OffPolicyMonteCarloAgent(i64 num_states, i64 num_actions,
+                           Scalar discount_factor = 0.99, bool weighted = true,
+                           EpsilonSchedule schedule = {},
+                           Seed seed = random::Rng::default_seed(),
+                           std::shared_ptr<policies::Policy> policy = nullptr);
+
+  void reset_parameters() override;
+  void fit(env::DiscreteEnvironment &env, i64 episodes,
+           i64 max_steps_per_episode = 1000) override;
+
+  Scalar update_episode(std::span<const DiscreteTransition> trajectory);
+
+  [[nodiscard]] bool weighted() const noexcept { return weighted_; }
+  [[nodiscard]] const std::vector<Scalar> &cumulative_weights() const noexcept {
+    return c_weights_;
+  }
+  [[nodiscard]] TabularStateExplanation
+  explain_state(StateId state) const override;
+
+private:
+  bool weighted_;
+  std::vector<Scalar> c_weights_;
+};
+
 // 2. On-Policy SARSA (TD(0))
 class SarsaAgent final : public BaseTabularAgent {
 public:

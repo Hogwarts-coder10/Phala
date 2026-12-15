@@ -350,4 +350,206 @@ DynaQStateExplanation DynaQAgent::explain_dyna_state(StateId state) const {
   return out;
 }
 
+// --- 3. PrioritizedSweepingAgent ---
+
+PrioritizedSweepingAgent::PrioritizedSweepingAgent(
+    i64 num_states, i64 num_actions, i64 planning_steps,
+    Scalar priority_threshold, Scalar learning_rate, Scalar discount_factor,
+    EpsilonSchedule schedule, Seed seed,
+    std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
+      planning_steps_(planning_steps), theta_(priority_threshold),
+      alpha_(learning_rate) {
+  if (planning_steps_ < 0) {
+    throw std::invalid_argument("planning_steps must be >= 0");
+  }
+  core::check_finite(theta_, "priority_threshold");
+  if (theta_ < 0.0) {
+    throw std::invalid_argument("priority_threshold must be >= 0");
+  }
+  validate_lr(alpha_);
+
+  const usize total = static_cast<usize>(num_states_ * num_actions_);
+  model_known_.assign(total, 0);
+  model_next_state_.assign(total, core::kInvalidState);
+  model_reward_.assign(total, 0.0);
+  model_terminated_.assign(total, 0);
+  latest_priority_.assign(total, 0.0);
+  predecessors_.resize(static_cast<usize>(num_states_));
+}
+
+void PrioritizedSweepingAgent::reset_parameters() {
+  BaseTabularAgent::reset_parameters();
+  std::fill(model_known_.begin(), model_known_.end(), 0);
+  std::fill(model_next_state_.begin(), model_next_state_.end(),
+            core::kInvalidState);
+  std::fill(model_reward_.begin(), model_reward_.end(), 0.0);
+  std::fill(model_terminated_.begin(), model_terminated_.end(), 0);
+  std::fill(latest_priority_.begin(), latest_priority_.end(), 0.0);
+  for (auto &preds : predecessors_) {
+    preds.clear();
+  }
+  pqueue_ = std::priority_queue<PriorityEntry>{};
+  observed_pair_count_ = 0;
+  next_seq_ = 0;
+}
+
+void PrioritizedSweepingAgent::push_if_above_threshold(StateId s, ActionId a,
+                                                       Scalar priority) {
+  if (priority <= theta_) {
+    return;
+  }
+  const usize idx = static_cast<usize>(s * num_actions_ + a);
+  if (priority > latest_priority_[idx] + 1e-12) {
+    latest_priority_[idx] = priority;
+    pqueue_.push(PriorityEntry{
+        .priority = priority,
+        .sequence = next_seq_++,
+        .state = s,
+        .action = a,
+    });
+  }
+}
+
+Scalar PrioritizedSweepingAgent::update_step(StateId s, ActionId a,
+                                             Scalar reward, StateId s_next,
+                                             StepFlags flags) {
+  core::check_finite(reward, "reward");
+  core::check_index_bounds(s_next, num_states_, "next_state");
+  const usize idx = flat_index(s, a);
+
+  // Record/update deterministic tabular model and reverse predecessor link
+  if (model_known_[idx] == 0) {
+    model_known_[idx] = 1;
+    ++observed_pair_count_;
+    predecessors_[static_cast<usize>(s_next)].emplace_back(s, a);
+  } else if (model_next_state_[idx] != s_next) {
+    auto &old_preds = predecessors_[static_cast<usize>(model_next_state_[idx])];
+    std::erase(old_preds, std::make_pair(s, a));
+    predecessors_[static_cast<usize>(s_next)].emplace_back(s, a);
+  }
+
+  model_next_state_[idx] = s_next;
+  model_reward_[idx] = reward;
+  model_terminated_[idx] = flags.terminated ? 1 : 0;
+
+  const Scalar bootstrap = flags.terminated ? 0.0 : max_q(s_next);
+  const Scalar direct_td = reward + gamma_ * bootstrap - q_table_[idx];
+  const Scalar direct_priority = std::abs(direct_td);
+  ++visits_[idx];
+
+  push_if_above_threshold(s, a, direct_priority);
+
+  i64 sweeps_done = 0;
+  while (sweeps_done < planning_steps_ && !pqueue_.empty()) {
+    const PriorityEntry top = pqueue_.top();
+    pqueue_.pop();
+
+    const usize sim_idx =
+        static_cast<usize>(top.state * num_actions_ + top.action);
+    // Skip stale heap entries superseded by a higher priority push
+    if (top.priority + 1e-12 < latest_priority_[sim_idx]) {
+      continue;
+    }
+    latest_priority_[sim_idx] = 0.0;
+
+    const StateId sim_next = model_next_state_[sim_idx];
+    const Scalar sim_r = model_reward_[sim_idx];
+    const bool sim_term = (model_terminated_[sim_idx] != 0);
+
+    const Scalar sim_boot = sim_term ? 0.0 : max_q(sim_next);
+    const Scalar sim_td = (sim_r + gamma_ * sim_boot) - q_table_[sim_idx];
+    q_table_[sim_idx] += alpha_ * sim_td;
+    ++sweeps_done;
+
+    // Backpropagate Bellman error priority to all known predecessors of
+    // top.state
+    const Scalar new_v_sim = max_q(top.state);
+    for (const auto &[pred_s, pred_a] :
+         predecessors_[static_cast<usize>(top.state)]) {
+      const usize pred_idx = static_cast<usize>(pred_s * num_actions_ + pred_a);
+      const Scalar pred_r = model_reward_[pred_idx];
+      const bool pred_term = (model_terminated_[pred_idx] != 0);
+      const Scalar pred_boot = pred_term ? 0.0 : new_v_sim;
+      const Scalar pred_priority =
+          std::abs((pred_r + gamma_ * pred_boot) - q_table_[pred_idx]);
+      push_if_above_threshold(pred_s, pred_a, pred_priority);
+    }
+  }
+
+  return direct_priority;
+}
+
+void PrioritizedSweepingAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
+                                   i64 max_steps_per_episode) {
+  validate_env_dimensions(env);
+  validate_fit_params(episodes, max_steps_per_episode);
+
+  history_.reserve(history_.episode_returns.size() +
+                   static_cast<usize>(episodes));
+
+  for (i64 ep = 0; ep < episodes; ++ep) {
+    const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
+    sync_policy_episode(global_ep);
+
+    StateId s = env.reset();
+    Scalar ep_return = 0.0;
+    Scalar td_sum = 0.0;
+    i64 steps = 0;
+
+    for (i64 step = 0; step < max_steps_per_episode; ++step) {
+      const ActionId a = select_policy_action(s);
+      const auto out = env.step(a);
+      td_sum += update_step(s, a, out.reward, out.next_state, out.flags);
+
+      ep_return += out.reward;
+      ++steps;
+      s = out.next_state;
+
+      if (out.done()) {
+        break;
+      }
+    }
+
+    history_.episode_returns.push_back(ep_return);
+    history_.episode_lengths.push_back(steps);
+    history_.epsilons.push_back(current_epsilon_);
+    history_.mean_td_errors.push_back(
+        steps > 0 ? (td_sum / static_cast<Scalar>(steps)) : 0.0);
+  }
+}
+
+DynaQStateExplanation
+PrioritizedSweepingAgent::explain_dyna_state(StateId state) const {
+  DynaQStateExplanation out;
+  out.base = BaseTabularAgent::explain_state(state);
+  out.model_predictions.reserve(static_cast<usize>(num_actions_));
+
+  const usize row = static_cast<usize>(state * num_actions_);
+  i64 known_actions = 0;
+
+  for (ActionId a = 0; a < num_actions_; ++a) {
+    const usize idx = row + static_cast<usize>(a);
+    const bool known = (model_known_[idx] != 0);
+    if (known) {
+      ++known_actions;
+    }
+    out.model_predictions.push_back(LearnedTransitionInfo{
+        .action = a,
+        .known = known,
+        .next_state = known ? model_next_state_[idx] : core::kInvalidState,
+        .reward = known ? model_reward_[idx] : 0.0,
+        .terminated = known ? (model_terminated_[idx] != 0) : false,
+    });
+  }
+
+  std::ostringstream oss;
+  oss << out.base.summary
+      << " PrioritizedSweeping model coverage: " << known_actions << "/"
+      << num_actions_ << " actions (pending_queue=" << pqueue_.size() << ").";
+  out.base.summary = oss.str();
+
+  return out;
+}
 } // namespace phala::agents

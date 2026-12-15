@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <queue>
 #include <span>
 #include <utility>
 #include <vector>
@@ -40,8 +41,6 @@ public:
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
 
-  // Single-episode trajectory update kernel (also enables custom Python
-  // Environment rollouts)
   Scalar update_episode(std::span<const DiscreteTransition> trajectory,
                         ActionId terminal_next_action = 0);
 
@@ -67,8 +66,6 @@ public:
   void fit(env::DiscreteEnvironment &env, i64 episodes,
            i64 max_steps_per_episode = 1000) override;
 
-  // Executes 1 direct Q-learning update, updates the internal world model, and
-  // runs k planning steps
   Scalar update_step(StateId s, ActionId a, Scalar reward, StateId s_next,
                      StepFlags flags);
 
@@ -102,6 +99,81 @@ private:
   std::vector<Scalar> model_reward_;
   std::vector<u8> model_terminated_;
   std::vector<std::pair<StateId, ActionId>> observed_pairs_;
+};
+
+// 3. Prioritized Sweeping (Bellman-error priority queue + reverse predecessor
+// backups)
+class PrioritizedSweepingAgent final : public BaseTabularAgent {
+public:
+  struct PriorityEntry {
+    Scalar priority{0.0};
+    u64 sequence{0};
+    StateId state{core::kInvalidState};
+    ActionId action{core::kInvalidAction};
+
+    [[nodiscard]] bool operator<(const PriorityEntry &other) const noexcept {
+      if (priority != other.priority) {
+        return priority < other.priority;
+      }
+      return sequence > other.sequence; // FIFO tie-breaking for equal priority
+    }
+  };
+
+  PrioritizedSweepingAgent(i64 num_states, i64 num_actions,
+                           i64 planning_steps = 10,
+                           Scalar priority_threshold = 1e-4,
+                           Scalar learning_rate = 0.1,
+                           Scalar discount_factor = 0.99,
+                           EpsilonSchedule schedule = {},
+                           Seed seed = random::Rng::default_seed(),
+                           std::shared_ptr<policies::Policy> policy = nullptr);
+
+  void reset_parameters() override;
+  void fit(env::DiscreteEnvironment &env, i64 episodes,
+           i64 max_steps_per_episode = 1000) override;
+
+  Scalar update_step(StateId s, ActionId a, Scalar reward, StateId s_next,
+                     StepFlags flags);
+
+  [[nodiscard]] i64 planning_steps() const noexcept { return planning_steps_; }
+  [[nodiscard]] Scalar priority_threshold() const noexcept { return theta_; }
+  [[nodiscard]] Scalar learning_rate() const noexcept { return alpha_; }
+  [[nodiscard]] usize observed_pair_count() const noexcept {
+    return observed_pair_count_;
+  }
+  [[nodiscard]] usize queue_size() const noexcept { return pqueue_.size(); }
+
+  [[nodiscard]] const std::vector<u8> &model_known() const noexcept {
+    return model_known_;
+  }
+  [[nodiscard]] const std::vector<StateId> &model_next_state() const noexcept {
+    return model_next_state_;
+  }
+  [[nodiscard]] const std::vector<Scalar> &model_reward() const noexcept {
+    return model_reward_;
+  }
+  [[nodiscard]] const std::vector<u8> &model_terminated() const noexcept {
+    return model_terminated_;
+  }
+
+  [[nodiscard]] DynaQStateExplanation explain_dyna_state(StateId state) const;
+
+private:
+  void push_if_above_threshold(StateId s, ActionId a, Scalar priority);
+
+  i64 planning_steps_;
+  Scalar theta_;
+  Scalar alpha_;
+  usize observed_pair_count_{0};
+  u64 next_seq_{0};
+
+  std::vector<u8> model_known_;
+  std::vector<StateId> model_next_state_;
+  std::vector<Scalar> model_reward_;
+  std::vector<u8> model_terminated_;
+  std::vector<Scalar> latest_priority_;
+  std::vector<std::vector<std::pair<StateId, ActionId>>> predecessors_;
+  std::priority_queue<PriorityEntry> pqueue_;
 };
 
 } // namespace phala::agents

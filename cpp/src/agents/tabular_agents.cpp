@@ -385,6 +385,133 @@ void MonteCarloAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
   }
 }
 
+// --- 1b. OffPolicyMonteCarloAgent ---
+
+OffPolicyMonteCarloAgent::OffPolicyMonteCarloAgent(
+    i64 num_states, i64 num_actions, Scalar discount_factor, bool weighted,
+    EpsilonSchedule schedule, Seed seed,
+    std::shared_ptr<policies::Policy> policy)
+    : BaseTabularAgent(num_states, num_actions, discount_factor, schedule, seed,
+                       std::move(policy)),
+      weighted_(weighted),
+      c_weights_(static_cast<usize>(num_states * num_actions), 0.0) {}
+
+void OffPolicyMonteCarloAgent::reset_parameters() {
+  BaseTabularAgent::reset_parameters();
+  std::fill(c_weights_.begin(), c_weights_.end(), 0.0);
+}
+
+Scalar OffPolicyMonteCarloAgent::update_episode(
+    std::span<const DiscreteTransition> trajectory) {
+  if (trajectory.empty()) {
+    return 0.0;
+  }
+
+  Scalar g = 0.0;
+  Scalar w = 1.0;
+  Scalar abs_error_sum = 0.0;
+  i64 updates = 0;
+
+  for (usize t = trajectory.size(); t-- > 0;) {
+    const auto &tr = trajectory[t];
+    core::check_finite(tr.reward, "reward");
+    const usize idx = flat_index(tr.state, tr.action);
+
+    const auto b_probs = policy_->action_probs(state_q_row(tr.state));
+    const Scalar b_prob = b_probs[static_cast<usize>(tr.action)];
+
+    g = gamma_ * g + tr.reward;
+    ++visits_[idx];
+
+    Scalar td_err = 0.0;
+    if (weighted_) {
+      c_weights_[idx] += w;
+      td_err = g - q_table_[idx];
+      q_table_[idx] += (w / c_weights_[idx]) * td_err;
+    } else {
+      c_weights_[idx] += 1.0;
+      td_err = (w * g) - q_table_[idx];
+      q_table_[idx] += (1.0 / c_weights_[idx]) * td_err;
+    }
+
+    abs_error_sum += std::abs(td_err);
+    ++updates;
+
+    const ActionId target_action = greedy_action(tr.state);
+    if (tr.action != target_action) {
+      break;
+    }
+
+    if (b_prob <= 1e-15) {
+      throw std::domain_error(
+          "Behavior policy has zero probability for target greedy action "
+          "(violates off-policy coverage assumption)");
+    }
+    w /= b_prob;
+  }
+
+  return updates > 0 ? (abs_error_sum / static_cast<Scalar>(updates)) : 0.0;
+}
+
+void OffPolicyMonteCarloAgent::fit(env::DiscreteEnvironment &env, i64 episodes,
+                                   i64 max_steps_per_episode) {
+  validate_env_dimensions(env);
+  validate_fit_args(episodes, max_steps_per_episode);
+
+  history_.reserve(history_.episode_returns.size() +
+                   static_cast<usize>(episodes));
+  std::vector<DiscreteTransition> trajectory;
+  trajectory.reserve(static_cast<usize>(max_steps_per_episode));
+
+  for (i64 ep = 0; ep < episodes; ++ep) {
+    const i64 global_ep = static_cast<i64>(history_.episode_returns.size());
+    sync_policy_episode(global_ep);
+
+    trajectory.clear();
+    StateId s = env.reset();
+    Scalar ep_return = 0.0;
+
+    for (i64 step = 0; step < max_steps_per_episode; ++step) {
+      const ActionId a = select_policy_action(s);
+      const auto out = env.step(a);
+      trajectory.push_back(DiscreteTransition{
+          .state = s,
+          .action = a,
+          .reward = out.reward,
+          .next_state = out.next_state,
+          .flags = out.flags,
+      });
+      ep_return += out.reward;
+      s = out.next_state;
+      if (out.done()) {
+        break;
+      }
+    }
+
+    const Scalar mean_err = update_episode(trajectory);
+    history_.episode_returns.push_back(ep_return);
+    history_.episode_lengths.push_back(static_cast<i64>(trajectory.size()));
+    history_.epsilons.push_back(current_epsilon_);
+    history_.mean_td_errors.push_back(mean_err);
+  }
+}
+
+TabularStateExplanation
+OffPolicyMonteCarloAgent::explain_state(StateId state) const {
+  auto exp = BaseTabularAgent::explain_state(state);
+  const usize row = static_cast<usize>(state * num_actions_);
+  Scalar total_c = 0.0;
+  for (ActionId a = 0; a < num_actions_; ++a) {
+    total_c += c_weights_[row + static_cast<usize>(a)];
+  }
+  std::ostringstream oss;
+  oss << exp.summary << " OffPolicyMC("
+      << (weighted_ ? "weighted_IS" : "ordinary_IS")
+      << ", cumulative_weight=" << total_c << ").";
+  exp.summary = oss.str();
+  return exp;
+}
+
 // --- 2. SarsaAgent ---
 
 SarsaAgent::SarsaAgent(i64 num_states, i64 num_actions, Scalar learning_rate,
