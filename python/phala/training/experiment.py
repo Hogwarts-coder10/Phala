@@ -34,30 +34,39 @@ def save_checkpoint(
     *,
     metadata: dict[str, Any] | None = None,
 ) -> Path:
-    """Save agent parameters (`q_table`, `visit_counts`, optional `q_table_b`) and JSON metadata."""
+    """Save agent parameters (`q_table` or `weights`, `visit_counts`, traces) and JSON metadata."""
     out_dir = Path(directory)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    arrays: dict[str, np.ndarray] = {
-        "q_table": np.array(agent.q_table, copy=True),
-        "visit_counts": np.array(agent.visit_counts, copy=True),
-    }
+    arrays: dict[str, np.ndarray] = {}
+    if hasattr(agent, "q_table"):
+        arrays["q_table"] = np.array(agent.q_table, copy=True)
+    if hasattr(agent, "visit_counts"):
+        arrays["visit_counts"] = np.array(agent.visit_counts, copy=True)
+    if hasattr(agent, "q_table_a"):
+        arrays["q_table_a"] = np.array(agent.q_table_a, copy=True)
     if hasattr(agent, "q_table_b"):
         arrays["q_table_b"] = np.array(agent.q_table_b, copy=True)
     if hasattr(agent, "eligibility_traces"):
         arrays["eligibility_traces"] = np.array(agent.eligibility_traces, copy=True)
+    if hasattr(agent, "weights"):
+        arrays["weights"] = np.array(agent.weights, copy=True)
 
     np.savez(out_dir / "state.npz", **arrays)
 
-    manifest = {
+    manifest: dict[str, Any] = {
         "phala_version": getattr(phala, "__version__", "0.2.0"),
         "agent_class": type(agent).__name__,
-        "num_states": int(agent.num_states),
         "num_actions": int(agent.num_actions),
         "discount_factor": float(agent.discount_factor),
         "saved_at_utc": datetime.now(timezone.utc).isoformat(),
         "metadata": metadata or {},
     }
+    if hasattr(agent, "num_states"):
+        manifest["num_states"] = int(agent.num_states)
+    if hasattr(agent, "num_features"):
+        manifest["num_features"] = int(agent.num_features)
+
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return out_dir
 
@@ -67,19 +76,34 @@ def load_checkpoint(agent: Any, directory: str | Path) -> dict[str, Any]:
     in_dir = Path(directory)
     manifest = json.loads((in_dir / "manifest.json").read_text(encoding="utf-8"))
 
-    if int(manifest["num_states"]) != agent.num_states or int(manifest["num_actions"]) != agent.num_actions:
+    if int(manifest["num_actions"]) != agent.num_actions:
         raise ValueError(
-            f"Checkpoint shape ({manifest['num_states']}, {manifest['num_actions']}) "
-            f"does not match agent ({agent.num_states}, {agent.num_actions})"
+            f"Checkpoint num_actions ({manifest['num_actions']}) does not match agent ({agent.num_actions})"
         )
+    if "num_states" in manifest and hasattr(agent, "num_states"):
+        if int(manifest["num_states"]) != agent.num_states:
+            raise ValueError(
+                f"Checkpoint num_states ({manifest['num_states']}) does not match agent ({agent.num_states})"
+            )
+    if "num_features" in manifest and hasattr(agent, "num_features"):
+        if int(manifest["num_features"]) != agent.num_features:
+            raise ValueError(
+                f"Checkpoint num_features ({manifest['num_features']}) does not match agent ({agent.num_features})"
+            )
 
     with np.load(in_dir / "state.npz") as data:
-        _write_readonly_cpp_view(agent.q_table, data["q_table"])
-        _write_readonly_cpp_view(agent.visit_counts, data["visit_counts"])
+        if "q_table" in data and hasattr(agent, "q_table"):
+            _write_readonly_cpp_view(agent.q_table, data["q_table"])
+        if "visit_counts" in data and hasattr(agent, "visit_counts"):
+            _write_readonly_cpp_view(agent.visit_counts, data["visit_counts"])
+        if "q_table_a" in data and hasattr(agent, "q_table_a"):
+            _write_readonly_cpp_view(agent.q_table_a, data["q_table_a"])
         if "q_table_b" in data and hasattr(agent, "q_table_b"):
             _write_readonly_cpp_view(agent.q_table_b, data["q_table_b"])
         if "eligibility_traces" in data and hasattr(agent, "eligibility_traces"):
             _write_readonly_cpp_view(agent.eligibility_traces, data["eligibility_traces"])
+        if "weights" in data and hasattr(agent, "weights"):
+            _write_readonly_cpp_view(agent.weights, data["weights"])
 
     return manifest
 
@@ -142,3 +166,4 @@ class ExperimentTracker:
                 ranked.append((name, float(run.metrics[metric_key])))
         ranked.sort(key=lambda item: item[1], reverse=True)
         return ranked
+

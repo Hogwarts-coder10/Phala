@@ -1,34 +1,30 @@
-## Phala v0.1.0 Benchmark Report
+# Phala v0.2.0 Benchmark Report (M17)
 
-- **Python:** `3.14.10` | **C++ Standard:** `202002` | **OS/Arch:** `Linux x86_64`
+## Environment & Build Metadata
 
-### 1. Dynamic Programming Solver Latency (`phala.dp` vs. NumPy)
+| Property | Value |
+| :--- | :--- |
+| `phala_version` | `0.2.0` |
+| `phala_core_version` | `0.2.0` |
+| `cpp_standard` | `202002` |
+| `python_version` | `3.14.10` |
+| `numpy_version` | `2.5.5` |
+| `os` | `Linux 7.3.8-arch1-1` |
+| `machine` | `x86_64` |
+| `processor` | `unknown` |
+| `cpu_count` | `22` |
 
-| Environment | States | Phala VI (ms) | VI Sweeps | Phala PI (ms) | PI Sweeps | NumPy VI (ms) | Speedup vs. NumPy |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| FrozenLake (4x4, slippery) | 16 | 0.052 | 372 | 0.063 | 8 | 4.581 | **88.5x** |
-| CliffWalking (4x12) | 48 | 0.022 | 15 | 11.223 | 15 | 0.191 | **8.9x** |
-| GridWorld (20x20, stochastic) | 400 | 0.610 | 57 | 5.617 | 28 | 10.925 | **17.9x** |
+## Workload Throughput & Latency Summary
 
-### 2. Tabular Control & Planning Rollout Throughput (`CliffWalking`, 2,000 Episodes)
-
-| Agent | Total Steps | Wall Time (ms) | Episodes / sec | Steps / sec | Final-50 Avg Return |
-|---|---:|---:|---:|---:|---:|
-| QLearning (C++ loop) | 54,773 | 10.06 | 198,858 | 5,446,012 | -43.30 |
-| SARSA (C++ loop) | 56,939 | 10.17 | 196,738 | 5,601,046 | -20.00 |
-| ExpectedSARSA (C++ loop) | 55,027 | 10.61 | 188,432 | 5,184,432 | -25.94 |
-| DoubleQLearning (C++ loop) | 61,116 | 12.00 | 166,728 | 5,094,879 | -22.02 |
-| NStepSARSA n=4 (C++ loop) | 66,314 | 12.18 | 164,180 | 5,443,732 | -22.32 |
-| MonteCarloControl (C++ loop) | 129,297 | 22.25 | 89,892 | 5,811,412 | -20.28 |
-| DynaQ k=15 (C++ loop) | 50,424 | 14.58 | 137,210 | 3,459,330 | -32.80 |
-| Pure-Python Q-Learning (baseline) | 53,972 | 247.89 | 8,068 | 217,729 | — |
-
-> Native C++20 `QLearning.fit()` runs **24.6x faster** than an equivalent pure-Python step loop (5,446,012 vs. 217,729 steps/sec).
-
-### 3. Dyna-Q Sample Efficiency (8x8 Barrier GridWorld, 35 Real Episodes)
-
-| Planning Sweeps (`k`) | Real Episodes | Episodes to Solve (`>= 0.65`) | Final-10 Avg Return | Wall Time (ms) |
-|---:|---:|---:|---:|---:|
-| 0 | 35 | Not solved | 0.380 | 0.62 |
-| 15 | 35 | 9 | 0.688 | 0.29 |
-| 25 | 35 | 4 | 0.686 | 0.35 |
+| Category | Workload | Mean (ms) | Std (ms) | Median (ms) | Min–Max (ms) | Throughput |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Environment | `GridWorld (10x10) step()` | 42.83 | 0.17 | 42.78 | 42.63–43.16 | **583,740** steps/sec |
+| Environment | `CartPole step()` | 45.75 | 1.75 | 44.97 | 44.55–49.41 | **546,499** steps/sec |
+| Environment | `MountainCar step()` | 42.87 | 0.37 | 42.69 | 42.58–43.67 | **583,165** steps/sec |
+| Tabular Agents | `QLearning.fit() (1k eps)` | 9.80 | 0.35 | 9.60 | 9.50–10.40 | **4,826,529** steps/sec |
+| Tabular Agents | `SARSALambda.fit() (1k eps)` | 11.86 | 0.03 | 11.86 | 11.82–11.89 | **4,064,025** steps/sec |
+| Planning Agents | `PrioritizedSweeping.fit() (400 eps)` | 23.82 | 0.11 | 23.86 | 23.58–23.91 | **597,089** steps/sec |
+| Orchestration | `Trainer.train() (chunk=100)` | 10.34 | 0.29 | 10.27 | 10.12–10.97 | **4,575,095** steps/sec |
+| Linear FA | `SemiGradientSarsaLambda + TileCoding (MountainCar)` | 17.78 | 0.11 | 17.72 | 17.67–17.99 | **1,742,817** steps/sec |
+| Linear FA | `SemiGradientSarsaLambda + RBFFeatures (CartPole)` | 39.49 | 0.13 | 39.44 | 39.34–39.66 | **295,973** steps/sec |
+| Memory Boundary | `Zero-copy agent.weights view (50k reads)` | 25.04 | 0.10 | 25.08 | 24.87–25.13 | **1,997,155** reads/sec |

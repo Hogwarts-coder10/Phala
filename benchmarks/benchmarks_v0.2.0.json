@@ -1,0 +1,135 @@
+{
+  "metadata": {
+    "phala_version": "0.2.0",
+    "phala_core_version": "0.2.0",
+    "cpp_standard": "202002",
+    "python_version": "3.14.10",
+    "numpy_version": "2.5.5",
+    "os": "Linux 7.3.8-arch1-1",
+    "machine": "x86_64",
+    "processor": "unknown",
+    "cpu_count": "22"
+  },
+  "results": [
+    {
+      "name": "GridWorld (10x10) step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 42.827319999949914,
+      "std_ms": 0.17339838550385334,
+      "median_ms": 42.77896300027351,
+      "min_ms": 42.63164199983294,
+      "max_ms": 43.164611000065634,
+      "throughput_per_sec": 583739.5382206787
+    },
+    {
+      "name": "CartPole step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 45.74574171458932,
+      "std_ms": 1.7507362868443939,
+      "median_ms": 44.973500999731186,
+      "min_ms": 44.55494100056967,
+      "max_ms": 49.40589700072451,
+      "throughput_per_sec": 546498.9540660776
+    },
+    {
+      "name": "MountainCar step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 42.86951042844781,
+      "std_ms": 0.371308096263969,
+      "median_ms": 42.6946659999885,
+      "min_ms": 42.58258600020781,
+      "max_ms": 43.6732669995763,
+      "throughput_per_sec": 583165.0455100656
+    },
+    {
+      "name": "QLearning.fit() (1k eps)",
+      "category": "Tabular Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 9.79710328595372,
+      "std_ms": 0.3478764227121091,
+      "median_ms": 9.60109400057263,
+      "min_ms": 9.49513300020044,
+      "max_ms": 10.398878000160039,
+      "throughput_per_sec": 4826528.680961726
+    },
+    {
+      "name": "SARSALambda.fit() (1k eps)",
+      "category": "Tabular Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 11.855979428608928,
+      "std_ms": 0.026592409831969335,
+      "median_ms": 11.859109000397439,
+      "min_ms": 11.81672599977901,
+      "max_ms": 11.889289999999164,
+      "throughput_per_sec": 4064025.270129315
+    },
+    {
+      "name": "PrioritizedSweeping.fit() (400 eps)",
+      "category": "Planning Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 23.81552700015683,
+      "std_ms": 0.11453783027279868,
+      "median_ms": 23.855321999690204,
+      "min_ms": 23.584137999932864,
+      "max_ms": 23.912127000585315,
+      "throughput_per_sec": 597089.4534438124
+    },
+    {
+      "name": "Trainer.train() (chunk=100)",
+      "category": "Orchestration",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 10.335523857195637,
+      "std_ms": 0.28952912323131236,
+      "median_ms": 10.269421999510087,
+      "min_ms": 10.1209820004442,
+      "max_ms": 10.969138000291423,
+      "throughput_per_sec": 4575094.659288052
+    },
+    {
+      "name": "SemiGradientSarsaLambda + TileCoding (MountainCar)",
+      "category": "Linear FA",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 17.777536428444105,
+      "std_ms": 0.1123507461290054,
+      "median_ms": 17.723514999488543,
+      "min_ms": 17.668840000624186,
+      "max_ms": 17.985167999540863,
+      "throughput_per_sec": 1742817.410314914
+    },
+    {
+      "name": "SemiGradientSarsaLambda + RBFFeatures (CartPole)",
+      "category": "Linear FA",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 39.49349200021451,
+      "std_ms": 0.1277810438683836,
+      "median_ms": 39.44351500012999,
+      "min_ms": 39.34346000005462,
+      "max_ms": 39.663139000367664,
+      "throughput_per_sec": 295972.81496243767
+    },
+    {
+      "name": "Zero-copy agent.weights view (50k reads)",
+      "category": "Memory Boundary",
+      "runs": 7,
+      "unit": "reads/sec",
+      "mean_ms": 25.03560771427666,
+      "std_ms": 0.09734461303837304,
+      "median_ms": 25.076271000216366,
+      "min_ms": 24.871153999811213,
+      "max_ms": 25.13334200011741,
+      "throughput_per_sec": 1997155.4343970364
+    }
+  ]
+}
