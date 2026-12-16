@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "phala/agents/agent_types.hpp"
+#include "phala/agents/linear_agents.hpp"
 #include "phala/agents/planning_agents.hpp"
 #include "phala/agents/tabular_agents.hpp"
 #include "phala/agents/trace_agents.hpp"
@@ -21,9 +22,11 @@
 #include "phala/dp/dp_types.hpp"
 #include "phala/dp/solvers.hpp"
 #include "phala/env/classic.hpp"
+#include "phala/env/continuous.hpp"
 #include "phala/env/environment.hpp"
 #include "phala/env/space.hpp"
 #include "phala/env/tabular_mdp.hpp"
+#include "phala/features/linear_features.hpp"
 #include "phala/policies/policy.hpp"
 #include "phala/random/rng.hpp"
 
@@ -1052,4 +1055,230 @@ NB_MODULE(_core, m) {
            "seed"_a = phala::random::Rng::default_seed())
       .def_prop_ro("temperature", &phala::policies::SoftmaxPolicy::temperature)
       .def_prop_ro("schedule", &phala::policies::SoftmaxPolicy::schedule);
+
+  // --- M10: Continuous Control Environments & Linear Function Approximation
+  // ---
+
+  nb::class_<phala::env::ContinuousOutcome>(m, "ContinuousOutcome")
+      .def(nb::init<>())
+      .def_rw("next_observation",
+              &phala::env::ContinuousOutcome::next_observation)
+      .def_rw("reward", &phala::env::ContinuousOutcome::reward)
+      .def_rw("flags", &phala::env::ContinuousOutcome::flags)
+      .def_prop_ro("done", &phala::env::ContinuousOutcome::done);
+
+  nb::class_<phala::env::CartPole>(m, "CppCartPole")
+      .def(nb::init<phala::i64, phala::Seed>(), "max_steps"_a = 500,
+           "seed"_a = phala::random::Rng::default_seed())
+      .def("seed", &phala::env::CartPole::seed, "new_seed"_a)
+      .def("reset",
+           [](phala::env::CartPole &self) {
+             const auto s = self.reset();
+             return std::vector<phala::Scalar>(s.begin(), s.end());
+           })
+      .def("step", &phala::env::CartPole::step, "action"_a)
+      .def_prop_ro("state_dim", &phala::env::CartPole::state_dim)
+      .def_prop_ro("num_actions", &phala::env::CartPole::num_actions)
+      .def_prop_ro("max_steps", &phala::env::CartPole::max_steps)
+      .def_prop_ro("elapsed_steps", &phala::env::CartPole::elapsed_steps)
+      .def_prop_ro("current_observation",
+                   [](const phala::env::CartPole &self) {
+                     const auto s = self.current_observation();
+                     return std::vector<phala::Scalar>(s.begin(), s.end());
+                   })
+      .def_prop_ro("low", &phala::env::CartPole::low)
+      .def_prop_ro("high", &phala::env::CartPole::high);
+
+  nb::class_<phala::env::MountainCar>(m, "CppMountainCar")
+      .def(nb::init<phala::i64, phala::Seed>(), "max_steps"_a = 200,
+           "seed"_a = phala::random::Rng::default_seed())
+      .def("seed", &phala::env::MountainCar::seed, "new_seed"_a)
+      .def("reset",
+           [](phala::env::MountainCar &self) {
+             const auto s = self.reset();
+             return std::vector<phala::Scalar>(s.begin(), s.end());
+           })
+      .def("step", &phala::env::MountainCar::step, "action"_a)
+      .def_prop_ro("state_dim", &phala::env::MountainCar::state_dim)
+      .def_prop_ro("num_actions", &phala::env::MountainCar::num_actions)
+      .def_prop_ro("max_steps", &phala::env::MountainCar::max_steps)
+      .def_prop_ro("elapsed_steps", &phala::env::MountainCar::elapsed_steps)
+      .def_prop_ro("current_observation",
+                   [](const phala::env::MountainCar &self) {
+                     const auto s = self.current_observation();
+                     return std::vector<phala::Scalar>(s.begin(), s.end());
+                   })
+      .def_prop_ro("low", &phala::env::MountainCar::low)
+      .def_prop_ro("high", &phala::env::MountainCar::high);
+
+  nb::class_<phala::features::FeatureExtractor>(m, "CppFeatureExtractor")
+      .def_prop_ro("state_dim", &phala::features::FeatureExtractor::state_dim)
+      .def_prop_ro("num_features",
+                   &phala::features::FeatureExtractor::num_features)
+      .def_prop_ro("is_sparse", &phala::features::FeatureExtractor::is_sparse)
+      .def_prop_ro("name", &phala::features::FeatureExtractor::name)
+      .def(
+          "transform",
+          [](const phala::features::FeatureExtractor &self,
+             const std::vector<phala::Scalar> &state) {
+            return self.transform(state);
+          },
+          "state"_a);
+
+  nb::class_<phala::features::TileCoding, phala::features::FeatureExtractor>(
+      m, "CppTileCoding")
+      .def(nb::init<std::vector<phala::Scalar>, std::vector<phala::Scalar>,
+                    std::vector<phala::i64>, phala::i64>(),
+           "low"_a, "high"_a, "tiles_per_dim"_a, "num_tilings"_a = 8)
+      .def_prop_ro("num_tilings", &phala::features::TileCoding::num_tilings)
+      .def_prop_ro("tiles_per_dim", &phala::features::TileCoding::tiles_per_dim)
+      .def(
+          "active_tiles",
+          [](const phala::features::TileCoding &self,
+             const std::vector<phala::Scalar> &state) {
+            std::vector<phala::usize> indices;
+            self.active_tiles(state, indices);
+            return indices;
+          },
+          "state"_a);
+
+  nb::class_<phala::features::RBFFeatures, phala::features::FeatureExtractor>(
+      m, "CppRBFFeatures")
+      .def(nb::init<std::vector<phala::Scalar>, std::vector<phala::Scalar>,
+                    std::vector<phala::i64>, phala::Scalar, bool>(),
+           "low"_a, "high"_a, "centers_per_dim"_a, "sigma"_a = 0.25,
+           "include_bias"_a = true)
+      .def_prop_ro("sigma", &phala::features::RBFFeatures::sigma)
+      .def_prop_ro("include_bias", &phala::features::RBFFeatures::include_bias)
+      .def_prop_ro("num_centers", &phala::features::RBFFeatures::num_centers);
+
+  nb::class_<phala::agents::LinearActionExplanation>(
+      m, "CppLinearActionExplanation")
+      .def_ro("action", &phala::agents::LinearActionExplanation::action)
+      .def_ro("q_value", &phala::agents::LinearActionExplanation::q_value)
+      .def_ro("advantage", &phala::agents::LinearActionExplanation::advantage)
+      .def_ro("policy_prob",
+              &phala::agents::LinearActionExplanation::policy_prob)
+      .def_ro("is_greedy", &phala::agents::LinearActionExplanation::is_greedy);
+
+  nb::class_<phala::agents::LinearStateExplanation>(m,
+                                                    "CppLinearStateExplanation")
+      .def_ro("state", &phala::agents::LinearStateExplanation::state)
+      .def_ro("state_value",
+              &phala::agents::LinearStateExplanation::state_value)
+      .def_ro("greedy_action",
+              &phala::agents::LinearStateExplanation::greedy_action)
+      .def_ro("policy_entropy",
+              &phala::agents::LinearStateExplanation::policy_entropy)
+      .def_ro("feature_l2_norm",
+              &phala::agents::LinearStateExplanation::feature_l2_norm)
+      .def_ro("active_feature_count",
+              &phala::agents::LinearStateExplanation::active_feature_count)
+      .def_ro("actions", &phala::agents::LinearStateExplanation::actions)
+      .def_ro("summary", &phala::agents::LinearStateExplanation::summary);
+
+  nb::class_<phala::agents::SemiGradientSarsaLambdaAgent>(
+      m, "CppSemiGradientSarsaLambdaAgent")
+      .def(nb::init<std::shared_ptr<phala::features::FeatureExtractor>,
+                    phala::i64, phala::Scalar, phala::Scalar, phala::Scalar,
+                    phala::agents::TraceMode, phala::agents::EpsilonSchedule,
+                    phala::Seed, std::shared_ptr<phala::policies::Policy>>(),
+           "extractor"_a, "num_actions"_a, "learning_rate"_a = 0.05,
+           "discount_factor"_a = 0.99, "lambda"_a = 0.8,
+           "trace_mode"_a = phala::agents::TraceMode::Replacing,
+           "schedule"_a = phala::agents::EpsilonSchedule{},
+           "seed"_a = phala::random::Rng::default_seed(), "policy"_a = nullptr)
+      .def("seed", &phala::agents::SemiGradientSarsaLambdaAgent::seed,
+           "new_seed"_a)
+      .def("reset_parameters",
+           &phala::agents::SemiGradientSarsaLambdaAgent::reset_parameters)
+      .def("reset_traces",
+           &phala::agents::SemiGradientSarsaLambdaAgent::reset_traces)
+      .def_prop_ro("state_dim",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::state_dim)
+      .def_prop_ro("num_features",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::num_features)
+      .def_prop_ro("num_actions",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::num_actions)
+      .def_prop_ro("learning_rate",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::learning_rate)
+      .def_prop_ro(
+          "discount_factor",
+          &phala::agents::SemiGradientSarsaLambdaAgent::discount_factor)
+      .def_prop_ro("lambda_",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::lambda)
+      .def_prop_ro("trace_mode",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::trace_mode)
+      .def_prop_ro(
+          "current_epsilon",
+          &phala::agents::SemiGradientSarsaLambdaAgent::current_epsilon)
+      .def_prop_ro("history",
+                   &phala::agents::SemiGradientSarsaLambdaAgent::history)
+      .def(
+          "q_values",
+          [](const phala::agents::SemiGradientSarsaLambdaAgent &self,
+             const std::vector<phala::Scalar> &state) {
+            return self.q_values(state);
+          },
+          "state"_a)
+      .def(
+          "predict",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self,
+             const std::vector<phala::Scalar> &state,
+             bool deterministic) { return self.predict(state, deterministic); },
+          "state"_a, "deterministic"_a = true)
+      .def(
+          "update_step",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self,
+             const std::vector<phala::Scalar> &state, phala::ActionId action,
+             phala::Scalar reward, const std::vector<phala::Scalar> &next_state,
+             phala::ActionId next_action, phala::StepFlags flags) {
+            return self.update_step(state, action, reward, next_state,
+                                    next_action, flags);
+          },
+          "state"_a, "action"_a, "reward"_a, "next_state"_a, "next_action"_a,
+          "flags"_a)
+      .def(
+          "fit_cart_pole",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self,
+             phala::env::CartPole &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 500)
+      .def(
+          "fit_mountain_car",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self,
+             phala::env::MountainCar &env, phala::i64 episodes,
+             phala::i64 max_steps) { self.fit(env, episodes, max_steps); },
+          "env"_a, "episodes"_a, "max_steps_per_episode"_a = 200)
+      .def(
+          "explain_state",
+          [](const phala::agents::SemiGradientSarsaLambdaAgent &self,
+             const std::vector<phala::Scalar> &state) {
+            return self.explain_state(state);
+          },
+          "state"_a)
+      .def(
+          "weights_view",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self) {
+            const phala::usize a =
+                static_cast<phala::usize>(self.num_actions());
+            const phala::usize d =
+                static_cast<phala::usize>(self.num_features());
+            phala::usize shape[2] = {a, d};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                self.weights().data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal)
+      .def(
+          "eligibility_traces_view",
+          [](phala::agents::SemiGradientSarsaLambdaAgent &self) {
+            const phala::usize a =
+                static_cast<phala::usize>(self.num_actions());
+            const phala::usize d =
+                static_cast<phala::usize>(self.num_features());
+            phala::usize shape[2] = {a, d};
+            return nb::ndarray<nb::numpy, const phala::Scalar, nb::ndim<2>>(
+                self.eligibility_traces().data(), 2, shape, nb::handle());
+          },
+          nb::rv_policy::reference_internal);
 }

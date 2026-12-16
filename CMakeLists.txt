@@ -29,6 +29,9 @@ add_library(phala_core STATIC
     cpp/src/agents/planning_agents.cpp
     cpp/src/agents/trace_agents.cpp
     cpp/src/policies/policy.cpp
+    cpp/src/env/continuous.cpp
+    cpp/src/features/linear_features.cpp
+    cpp/src/agents/linear_agents.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -79,6 +82,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_m5_planning.cpp
         cpp/tests/test_policies.cpp
         cpp/tests/test_m8_traces_planning.cpp
+        cpp/tests/test_linear_fa.cpp
     )
 
     target_link_libraries(test_core

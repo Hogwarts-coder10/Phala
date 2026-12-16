@@ -2,7 +2,7 @@
 
 **Phala** is a hybrid **C++20 + Python** reinforcement learning library built for **first-principles clarity**, **zero-copy memory efficiency**, and **white-box state-level explainability**.
 
-Instead of hiding Bellman updates and Q-table transitions behind opaque training loops, every solver and agent in Phala runs its hot path in modern C++20 (`phala._core` via `nanobind`), exposes zero-copy NumPy array views, and ships with a unified `.explain(state)` diagnostic API that decomposes exact Bellman expectations, action advantages, empirical visit uncertainty, and learned world-model predictions.
+Instead of hiding Bellman updates and Q-table transitions behind opaque training loops, every solver, feature extractor, and agent in Phala runs its hot path in modern C++20 (`phala._core` via `nanobind`), exposes zero-copy NumPy array views, and ships with a unified `.explain(state)` diagnostic API that decomposes exact Bellman expectations, action advantages, empirical visit uncertainty, feature norms, and learned world-model predictions.
 
 ---
 
@@ -13,7 +13,7 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
   * `.explain(state)` breaks down every action's Q-value into individual stochastic transition branches $(s' \mid s, a)$ with probabilities, immediate rewards, discounted future values, and action advantages.
 * **Standalone Exploration Policies (`phala.policies`):**
   * Decoupled C++20 action-selection strategies: `RandomPolicy`, `GreedyPolicy` (with uniform tie-breaking), `EpsilonGreedyPolicy`, and numerically stable `SoftmaxPolicy` (Boltzmann exploration).
-  * Configurable static parameters or `PolicySchedule` exponential/linear episode decay, `.explain(q_values)` entropy diagnostics, and plug-and-play `policy=` composition across all agents.
+  * Configurable static parameters or `PolicySchedule` exponential/linear episode decay, `.explain(q_values)` entropy diagnostics, and plug-and-play `policy=` composition across agents.
 * **Model-Free Tabular Control (`phala.agents`):**
   * On-policy & off-policy control: `MonteCarloControl` (first-visit and every-visit), `OffPolicyMonteCarloControl` (ordinary and weighted importance sampling with behavior-policy coverage validation), `SARSA`, `QLearning`, `ExpectedSARSA`, and `DoubleQLearning`.
   * Native C++20 rollout loops for all built-in environments plus seamless fallback for custom pure-Python `Environment` subclasses.
@@ -24,8 +24,11 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
 * **Model-Based Planning (`phala.agents`):**
   * `DynaQ` combining direct Q-learning updates, an empirical tabular world model $\hat{M}(s, a) \to (r, s', \text{terminated})$, and $k$ simulated planning sweeps per real environment step.
   * `PrioritizedSweeping` maintaining reverse predecessor graphs and a max-heap priority queue ordered by Bellman error $|\Delta|$ to propagate high-error updates backward in a single transition.
-* **Classic & Custom Environments (`phala.env`):**
-  * Deterministic and stochastic `GridWorld`, `FrozenLake` ($4 \times 4$ and $8 \times 8$), `CliffWalking`, `MultiArmedBandit`, and arbitrary `TabularMDP` / `MdpEnvironment` instances with explicit `terminated` vs. `truncated` step semantics and reproducible `SeedManager` / `CppRng` streams.
+* **Linear Function Approximation & Continuous Control (`phala.features`, `phala.agents`, `phala.env`):**
+  * C++20 feature extractors: Sutton & Barto asymmetric multi-tiling `TileCoding` ($O(m)$ sparse active tile updates) and normalized grid `RBFFeatures` with optional bias term.
+  * `SemiGradientSarsaLambda` with sparse active eligibility traces, zero-copy `weights` and `eligibility_traces` NumPy views, native C++20 rollout loops for `CartPole` and `MountainCar`, and `.explain(state)` feature-norm and action-advantage diagnostics.
+* **Classic, Continuous & Custom Environments (`phala.env`):**
+  * Discrete tabular benchmarks (`GridWorld`, `FrozenLake`, `CliffWalking`, `MultiArmedBandit`, `TabularMDP` / `MdpEnvironment`) and continuous `Box`-space control benchmarks (`CartPole`, `MountainCar`) with explicit `terminated` vs. `truncated` semantics and reproducible `SeedManager` / `CppRng` streams.
 * **Training Orchestration, Evaluation & Experiment Tracking (`phala.training`, `phala.evaluation`):**
   * `Trainer` orchestrating chunked C++20 `.fit()` rollouts with `EarlyStoppingCallback`, `EvalCallback` (periodic evaluation + best Q-table restoration), and `CheckpointCallback`.
   * Decoupled `evaluate_policy` (`EvalConfig`, `EvalMetrics`) for deterministic or multi-seed evaluation without mutating agent parameters.
@@ -41,7 +44,7 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
 
 ### From Source (Editable or Wheel)
 
-Requires a C++20 compiler (`GCC >= 11`, `Clang >= 14`, or `MSVC >= 19.30`), CMake $\ge 3.20$, and Python $\ge 3.10$.
+Requires a C++20 compiler (`GCC >= 11`, `Clang >= 14`, or `MSVC >= 19.30`), CMake $\ge 3.21$, and Python $\ge 3.10$.
 
 ```bash
 git clone https://github.com/Hogwarts-coder10/Phala.git
@@ -119,7 +122,7 @@ gw = GridWorld(4, 4, (0, 0), (3, 3), obstacles=[(1, 1)], step_reward=-0.04, slip
 sched = EpsilonSchedule(initial_epsilon=1.0, min_epsilon=0.05, decay_rate=0.98)
 
 sarsa_l = SARSALambda(
-    16, 4, learning_rate=0.2, discount_factor=0.99, lambda_=0.8, trace_mode="replacing", schedule=sched, seed=7
+    16, 4, learning_rate=0.2, discount_factor=0.99, lam=0.8, trace_mode="replacing", schedule=sched, seed=7
 ).fit(gw, episodes=250)
 print("SARSA(lambda) avg return:", np.mean(sarsa_l.history["episode_returns"][-30:]))
 
@@ -193,14 +196,48 @@ print(format_policy_grid(agent.q_table, 4, 4, obstacles=[(1, 1)], goal=(3, 3)))
 plot_gridworld_policy(agent.q_table, 4, 4, visit_counts=agent.visit_counts, obstacles=[(1, 1)], goal=(3, 3), save_html="policy.html")
 ```
 
+### 6. Linear Function Approximation on Continuous Environments (`CartPole` & `MountainCar`)
+
+```python
+from phala.agents import EpsilonSchedule, SemiGradientSarsaLambda
+from phala.env import MountainCar
+from phala.evaluation import EvalConfig, evaluate_policy
+from phala.features import TileCoding
+
+env = MountainCar(max_steps=200, seed=7)
+tc = TileCoding(
+    low=env.observation_space.low,
+    high=env.observation_space.high,
+    tiles_per_dim=[8, 8],
+    num_tilings=8,
+)
+sched = EpsilonSchedule(initial_epsilon=0.0, min_epsilon=0.0, decay_rate=1.0)
+agent = SemiGradientSarsaLambda(
+    extractor=tc,
+    num_actions=3,
+    learning_rate=0.5 / 8.0,
+    discount_factor=1.0,
+    lam=0.9,
+    trace_mode="replacing",
+    schedule=sched,
+    seed=42,
+).fit(env, episodes=120)
+
+metrics = evaluate_policy(agent, env, EvalConfig(episodes=10, deterministic=True))
+print(f"MountainCar eval mean return: {metrics.mean_return:.1f}")
+obs0, _ = env.reset(seed=7)
+print(agent.explain(obs0)["summary"])
+```
+
 ---
 
 ## Performance Highlights
 
 Built on a zero-copy C++20 core (`phala._core`), Phala delivers:
-- **Up to 104.5x faster** Value Iteration than dense NumPy (`0.064 ms` vs. `6.676 ms` on `FrozenLake`).
-- **5.18M+ steps/sec** (`24.7x` faster than pure Python) for native C++20 tabular control loops on `CliffWalking`.
-- **4 real episodes** to solve an $8 \times 8$ barrier maze using `DynaQ(planning_steps=25)`.
+
+* **Up to 104.5x faster** Value Iteration than dense NumPy (`0.064 ms` vs. `6.676 ms` on `FrozenLake`).
+* **5.18M+ steps/sec** (`24.7x` faster than pure Python) for native C++20 tabular control loops on `CliffWalking`.
+* **4 real episodes** to solve an $8 \times 8$ barrier maze using `DynaQ(planning_steps=25)`.
 
 See [`benchmarks/README.md`](benchmarks/README.md) for full methodology, hardware specs, and complete tables, or run `python benchmarks/run_benchmarks.py`.
 
