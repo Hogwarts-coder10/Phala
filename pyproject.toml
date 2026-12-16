@@ -17,8 +17,23 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+plots = [
+  "matplotlib>=3.8",
+]
+
+interactive = [
+  "plotly>=5.24",
+]
+
+viz = [
+  "matplotlib>=3.8",
+  "plotly>=5.24",
+]
+
 dev = [
     "pytest>=7.4",
+    "matplotlib>=3.8",
+    "plotly>=5.24",
 ]
 
 [tool.scikit-build]

@@ -57,6 +57,28 @@ from phala.policies import (
     SoftmaxPolicy,
 )
 
+from phala.evaluation import EvalConfig, EvalMetrics, evaluate_policy
+
+from phala.training import (
+    Callback,
+    CheckpointCallback,
+    EarlyStoppingCallback,
+    EvalCallback,
+    ExperimentTracker,
+    Trainer,
+    TrainerConfig,
+    TrainResult,
+    load_checkpoint,
+    save_checkpoint,
+)
+from phala.visualization import (
+    format_policy_grid,
+    format_value_grid,
+    plot_gridworld_policy,
+    plot_learning_curves,
+    plot_value_heatmap,
+)
+
 __version__ = cpp_version()
 
 __all__ = [
@@ -99,6 +121,24 @@ __all__ = [
     "Transition",
     "ValueIteration",
     "WatkinsQLambda",
+    "EvalConfig",
+    "EvalMetrics",
+    "evaluate_policy",
+    "Callback",
+    "CheckpointCallback",
+    "EarlyStoppingCallback",
+    "EvalCallback",
+    "ExperimentTracker",
+    "Trainer",
+    "TrainerConfig",
+    "TrainResult",
+    "load_checkpoint",
+    "save_checkpoint",
+    "format_policy_grid",
+    "format_value_grid",
+    "plot_gridworld_policy",
+    "plot_learning_curves",
+    "plot_value_heatmap",
     "__version__",
     "core_version",
     "cpp_standard",

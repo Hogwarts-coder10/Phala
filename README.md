@@ -26,6 +26,14 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
   * `PrioritizedSweeping` maintaining reverse predecessor graphs and a max-heap priority queue ordered by Bellman error $|\Delta|$ to propagate high-error updates backward in a single transition.
 * **Classic & Custom Environments (`phala.env`):**
   * Deterministic and stochastic `GridWorld`, `FrozenLake` ($4 \times 4$ and $8 \times 8$), `CliffWalking`, `MultiArmedBandit`, and arbitrary `TabularMDP` / `MdpEnvironment` instances with explicit `terminated` vs. `truncated` step semantics and reproducible `SeedManager` / `CppRng` streams.
+* **Training Orchestration, Evaluation & Experiment Tracking (`phala.training`, `phala.evaluation`):**
+  * `Trainer` orchestrating chunked C++20 `.fit()` rollouts with `EarlyStoppingCallback`, `EvalCallback` (periodic evaluation + best Q-table restoration), and `CheckpointCallback`.
+  * Decoupled `evaluate_policy` (`EvalConfig`, `EvalMetrics`) for deterministic or multi-seed evaluation without mutating agent parameters.
+  * JSON + `.npz` checkpointing (`save_checkpoint`, `load_checkpoint`) and `ExperimentTracker` for reproducible multi-run comparison.
+* **3-Layer White-Box Visualization (`phala.visualization`):**
+  * **Layer 1 (Zero extra dependencies):** `format_policy_grid` and `format_value_grid` for instant Unicode arrow and value tables in any terminal.
+  * **Layer 2 (`pip install "phala[plots]"`):** Headless Matplotlib (`Agg`) `plot_learning_curves` with rolling means and $\pm 1\sigma$ bands across seeds.
+  * **Layer 3 (`pip install "phala[interactive]"`):** Standalone Plotly HTML `plot_value_heatmap` and `plot_gridworld_policy` with per-cell Q-value, visit-count, and policy-entropy hover tooltips.
 
 ---
 
@@ -33,12 +41,20 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
 
 ### From Source (Editable or Wheel)
 
-Requires a C++20 compiler (`GCC >= 11`, `Clang >= 14`, or `MSVC >= 19.30`), CMake $\ge 3.20$, and Python $\ge 3.11$.
+Requires a C++20 compiler (`GCC >= 11`, `Clang >= 14`, or `MSVC >= 19.30`), CMake $\ge 3.20$, and Python $\ge 3.10$.
 
 ```bash
 git clone https://github.com/Hogwarts-coder10/Phala.git
 cd Phala
 pip install --no-build-isolation -e .
+```
+
+Optional visualization dependencies (zero GUI toolkits required):
+
+```bash
+pip install "phala[plots]"        # Headless Matplotlib + Agg static plots
+pip install "phala[interactive]"  # Standalone Plotly HTML interactive heatmaps
+pip install "phala[viz]"          # Both static and interactive layers
 ```
 
 To build a standalone wheel:
@@ -147,6 +163,34 @@ print("Policy entropy at state 0:", agent.explain(0)["policy_entropy"])
 gw3 = GridWorld(3, 3, (0, 0), (2, 2), step_reward=-0.04, slip_prob=0.0, seed=42)
 opmc = OffPolicyMonteCarloControl(9, 4, discount_factor=0.99, weighted=True, policy=RandomPolicy(4, seed=123), seed=123)
 opmc.fit(gw3, episodes=1500)
+```
+
+### 5. Orchestrated Training, Multi-Seed Evaluation & Interactive Visualization
+
+```python
+from phala.agents import EpsilonSchedule, PrioritizedSweeping
+from phala.env import GridWorld
+from phala.evaluation import EvalConfig, evaluate_policy
+from phala.training import EarlyStoppingCallback, EvalCallback, Trainer, TrainerConfig
+from phala.visualization import format_policy_grid, plot_gridworld_policy
+
+env = GridWorld(4, 4, (0, 0), (3, 3), obstacles=[(1, 1)], step_reward=-0.04, slip_prob=0.0, seed=42)
+sched = EpsilonSchedule(initial_epsilon=0.2, min_epsilon=0.05, decay_rate=0.98)
+agent = PrioritizedSweeping(16, 4, planning_steps=15, learning_rate=0.3, discount_factor=0.99, schedule=sched, seed=21)
+
+trainer = Trainer(
+    config=TrainerConfig(total_episodes=200, chunk_size=10),
+    callbacks=[
+        EvalCallback(eval_env=lambda: GridWorld(4, 4, (0, 0), (3, 3), obstacles=[(1, 1)], slip_prob=0.0, seed=99), eval_every=10),
+        EarlyStoppingCallback(target_return=0.72, window=10, min_episodes=15),
+    ],
+)
+result = trainer.train(agent, env)
+
+metrics = evaluate_policy(agent, env, EvalConfig(episodes=10, seeds=[10, 20], success_threshold=0.7))
+print(f"Stopped at ep {result.episodes_completed} | Eval mean return: {metrics.mean_return:.3f}")
+print(format_policy_grid(agent.q_table, 4, 4, obstacles=[(1, 1)], goal=(3, 3)))
+plot_gridworld_policy(agent.q_table, 4, 4, visit_counts=agent.visit_counts, obstacles=[(1, 1)], goal=(3, 3), save_html="policy.html")
 ```
 
 ---
