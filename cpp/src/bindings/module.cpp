@@ -32,6 +32,7 @@
 
 namespace nb = nanobind;
 using namespace nb::literals;
+void bind_nn(nb::module_ &m);
 
 namespace {
 template <typename AgentT, typename PyClassT>
@@ -1281,4 +1282,7 @@ NB_MODULE(_core, m) {
                 self.eligibility_traces().data(), 2, shape, nb::handle());
           },
           nb::rv_policy::reference_internal);
+
+  // --- M22: C++20 Tensor & Reverse-Mode Autograd ---
+  bind_nn(m);
 }

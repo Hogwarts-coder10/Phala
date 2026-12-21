@@ -32,6 +32,9 @@ add_library(phala_core STATIC
     cpp/src/env/continuous.cpp
     cpp/src/features/linear_features.cpp
     cpp/src/agents/linear_agents.cpp
+    cpp/src/nn/tensor.cpp
+    cpp/src/nn/layers.cpp
+    cpp/src/nn/optim.cpp
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -83,6 +86,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_policies.cpp
         cpp/tests/test_m8_traces_planning.cpp
         cpp/tests/test_linear_fa.cpp
+        cpp/tests/test_nn.cpp
     )
 
     target_link_libraries(test_core
@@ -123,6 +127,7 @@ if(PHALA_BUILD_PYTHON)
     nanobind_add_module(_core
         NB_STATIC
         cpp/src/bindings/module.cpp
+        cpp/src/bindings/bind_nn.cpp
     )
 
     target_link_libraries(_core
