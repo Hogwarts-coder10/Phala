@@ -35,6 +35,9 @@ add_library(phala_core STATIC
     cpp/src/nn/tensor.cpp
     cpp/src/nn/layers.cpp
     cpp/src/nn/optim.cpp
+    cpp/src/replay/buffer.cpp
+    cpp/src/replay/prioritized.cpp
+
 )
 
 set_target_properties(phala_core PROPERTIES
@@ -87,6 +90,7 @@ if(PHALA_BUILD_TESTS)
         cpp/tests/test_m8_traces_planning.cpp
         cpp/tests/test_linear_fa.cpp
         cpp/tests/test_nn.cpp
+        cpp/tests/test_replay.cpp
     )
 
     target_link_libraries(test_core
@@ -128,6 +132,7 @@ if(PHALA_BUILD_PYTHON)
         NB_STATIC
         cpp/src/bindings/module.cpp
         cpp/src/bindings/bind_nn.cpp
+        cpp/src/bindings/bind_replay.cpp
     )
 
     target_link_libraries(_core

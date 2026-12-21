@@ -9,6 +9,7 @@ description = "From-scratch Reinforcement Learning library with Python algorithm
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
+keywords = ["reinforcement-learning","numpy","nanobind"]
 authors = [
     { name = "V SS Karthik" }
 ]
