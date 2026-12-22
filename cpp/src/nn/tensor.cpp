@@ -209,15 +209,16 @@ Tensor add(const Tensor &a, const Tensor &b) {
     auto an = a.node();
     auto bn = b.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {an, bn};
-    on->backward_fn = [an, bn, on, n]() {
+    on->backward_fn = [an, bn, on_ptr, n]() {
       if (an->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          an->grad[i] += on->grad[i];
+          an->grad[i] += on_ptr->grad[i];
       }
       if (bn->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          bn->grad[i] += on->grad[i];
+          bn->grad[i] += on_ptr->grad[i];
       }
     };
   }
@@ -247,18 +248,19 @@ Tensor add_bias(const Tensor &x, const Tensor &bias) {
     auto xn = x.node();
     auto bn = bias.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn, bn};
-    on->backward_fn = [xn, bn, on, rows, cols]() {
+    on->backward_fn = [xn, bn, on_ptr, rows, cols]() {
       if (xn->requires_grad) {
         const std::size_t n = rows * cols;
         for (std::size_t i = 0; i < n; ++i)
-          xn->grad[i] += on->grad[i];
+          xn->grad[i] += on_ptr->grad[i];
       }
       if (bn->requires_grad) {
         for (std::size_t r = 0; r < rows; ++r) {
           const std::size_t off = r * cols;
           for (std::size_t c = 0; c < cols; ++c) {
-            bn->grad[c] += on->grad[off + c];
+            bn->grad[c] += on_ptr->grad[off + c];
           }
         }
       }
@@ -283,15 +285,16 @@ Tensor sub(const Tensor &a, const Tensor &b) {
     auto an = a.node();
     auto bn = b.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {an, bn};
-    on->backward_fn = [an, bn, on, n]() {
+    on->backward_fn = [an, bn, on_ptr, n]() {
       if (an->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          an->grad[i] += on->grad[i];
+          an->grad[i] += on_ptr->grad[i];
       }
       if (bn->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          bn->grad[i] -= on->grad[i];
+          bn->grad[i] -= on_ptr->grad[i];
       }
     };
   }
@@ -314,15 +317,16 @@ Tensor mul(const Tensor &a, const Tensor &b) {
     auto an = a.node();
     auto bn = b.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {an, bn};
-    on->backward_fn = [an, bn, on, n]() {
+    on->backward_fn = [an, bn, on_ptr, n]() {
       if (an->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          an->grad[i] += on->grad[i] * bn->data[i];
+          an->grad[i] += on_ptr->grad[i] * bn->data[i];
       }
       if (bn->requires_grad) {
         for (std::size_t i = 0; i < n; ++i)
-          bn->grad[i] += on->grad[i] * an->data[i];
+          bn->grad[i] += on_ptr->grad[i] * an->data[i];
       }
     };
   }
@@ -357,15 +361,16 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
     auto an = a.node();
     auto bn = b.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {an, bn};
-    on->backward_fn = [an, bn, on, m, k, n]() {
+    on->backward_fn = [an, bn, on_ptr, m, k, n]() {
       if (an->requires_grad) {
         // dA += dC @ B^T
         for (std::size_t i = 0; i < m; ++i) {
           for (std::size_t p = 0; p < k; ++p) {
             Scalar acc = 0.0;
             for (std::size_t j = 0; j < n; ++j) {
-              acc += on->grad[i * n + j] * bn->data[p * n + j];
+              acc += on_ptr->grad[i * n + j] * bn->data[p * n + j];
             }
             an->grad[i * k + p] += acc;
           }
@@ -377,7 +382,7 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
           for (std::size_t j = 0; j < n; ++j) {
             Scalar acc = 0.0;
             for (std::size_t i = 0; i < m; ++i) {
-              acc += an->data[i * k + p] * on->grad[i * n + j];
+              acc += an->data[i * k + p] * on_ptr->grad[i * n + j];
             }
             bn->grad[p * n + j] += acc;
           }
@@ -400,11 +405,12 @@ Tensor relu(const Tensor &x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n]() {
+    on->backward_fn = [xn, on_ptr, n]() {
       for (std::size_t i = 0; i < n; ++i) {
         if (xn->data[i] > 0.0) {
-          xn->grad[i] += on->grad[i];
+          xn->grad[i] += on_ptr->grad[i];
         }
       }
     };
@@ -424,18 +430,19 @@ Tensor tanh_act(const Tensor &x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n]() {
+    on->backward_fn = [xn, on_ptr, n]() {
       for (std::size_t i = 0; i < n; ++i) {
-        const Scalar t = on->data[i];
-        xn->grad[i] += on->grad[i] * (1.0 - t * t);
+        const Scalar t = on_ptr->data[i];
+        xn->grad[i] += on_ptr->grad[i] * (1.0 - t * t);
       }
     };
   }
   return out;
 }
 
-Tensor leaky_relu(const Tensor& x, Scalar negative_slope) {
+Tensor leaky_relu(const Tensor &x, Scalar negative_slope) {
   ensure_valid(x, "leaky_relu");
   if (negative_slope < 0.0) {
     throw std::invalid_argument("leaky_relu: negative_slope must be >= 0.");
@@ -452,18 +459,19 @@ Tensor leaky_relu(const Tensor& x, Scalar negative_slope) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n, negative_slope]() {
+    on->backward_fn = [xn, on_ptr, n, negative_slope]() {
       for (std::size_t i = 0; i < n; ++i) {
         const Scalar slope = xn->data[i] > 0.0 ? 1.0 : negative_slope;
-        xn->grad[i] += on->grad[i] * slope;
+        xn->grad[i] += on_ptr->grad[i] * slope;
       }
     };
   }
   return out;
 }
 
-Tensor gelu(const Tensor& x) {
+Tensor gelu(const Tensor &x) {
   ensure_valid(x, "gelu");
   constexpr Scalar kSqrt2OverPi = 0.7978845608028654; // std::sqrt(2.0 / pi)
   constexpr Scalar kCubic = 0.044715;
@@ -480,22 +488,23 @@ Tensor gelu(const Tensor& x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n]() {
+    on->backward_fn = [xn, on_ptr, n]() {
       for (std::size_t i = 0; i < n; ++i) {
         const Scalar v = xn->data[i];
         const Scalar u = kSqrt2OverPi * (v + kCubic * v * v * v);
         const Scalar t = std::tanh(u);
         const Scalar du_dx = kSqrt2OverPi * (1.0 + 3.0 * kCubic * v * v);
         const Scalar dy_dx = 0.5 * (1.0 + t) + 0.5 * v * (1.0 - t * t) * du_dx;
-        xn->grad[i] += on->grad[i] * dy_dx;
+        xn->grad[i] += on_ptr->grad[i] * dy_dx;
       }
     };
   }
   return out;
 }
 
-Tensor softmax(const Tensor& x) {
+Tensor softmax(const Tensor &x) {
   ensure_valid(x, "softmax");
   const std::size_t rows = x.rows();
   const std::size_t cols = x.cols();
@@ -524,23 +533,24 @@ Tensor softmax(const Tensor& x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, rows, cols]() {
+    on->backward_fn = [xn, on_ptr, rows, cols]() {
       for (std::size_t r = 0; r < rows; ++r) {
         const std::size_t off = r * cols;
         Scalar dot = 0.0;
         for (std::size_t c = 0; c < cols; ++c) {
-          dot += on->grad[off + c] * on->data[off + c];
+          dot += on_ptr->grad[off + c] * on_ptr->data[off + c];
         }
         for (std::size_t c = 0; c < cols; ++c) {
-          xn->grad[off + c] += on->data[off + c] * (on->grad[off + c] - dot);
+          xn->grad[off + c] +=
+              on_ptr->data[off + c] * (on_ptr->grad[off + c] - dot);
         }
       }
     };
   }
   return out;
 }
-
 
 Tensor sum(const Tensor &x) {
   ensure_valid(x, "sum");
@@ -551,9 +561,10 @@ Tensor sum(const Tensor &x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on]() {
-      const Scalar g = on->grad[0];
+    on->backward_fn = [xn, on_ptr]() {
+      const Scalar g = on_ptr->grad[0];
       for (Scalar &xg : xn->grad)
         xg += g;
     };
@@ -571,9 +582,10 @@ Tensor mean(const Tensor &x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, inv_n]() {
-      const Scalar g = on->grad[0] * inv_n;
+    on->backward_fn = [xn, on_ptr, inv_n]() {
+      const Scalar g = on_ptr->grad[0] * inv_n;
       for (Scalar &xg : xn->grad)
         xg += g;
     };
@@ -601,9 +613,10 @@ Tensor mse_loss(const Tensor &pred, const Tensor &target) {
     auto pn = pred.node();
     auto tn = target.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {pn, tn};
-    on->backward_fn = [pn, tn, on, n, inv_n]() {
-      const Scalar scale = 2.0 * inv_n * on->grad[0];
+    on->backward_fn = [pn, tn, on_ptr, n, inv_n]() {
+      const Scalar scale = 2.0 * inv_n * on_ptr->grad[0];
       for (std::size_t i = 0; i < n; ++i) {
         const Scalar d = pn->data[i] - tn->data[i];
         if (pn->requires_grad)
@@ -640,9 +653,10 @@ Tensor huber_loss(const Tensor &pred, const Tensor &target, Scalar delta) {
     auto pn = pred.node();
     auto tn = target.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {pn, tn};
-    on->backward_fn = [pn, tn, on, n, inv_n, delta]() {
-      const Scalar scale = inv_n * on->grad[0];
+    on->backward_fn = [pn, tn, on_ptr, n, inv_n, delta]() {
+      const Scalar scale = inv_n * on_ptr->grad[0];
       for (std::size_t i = 0; i < n; ++i) {
         const Scalar d = pn->data[i] - tn->data[i];
         const Scalar ad = std::abs(d);
@@ -657,12 +671,12 @@ Tensor huber_loss(const Tensor &pred, const Tensor &target, Scalar delta) {
   return out;
 }
 
-Tensor detach(const Tensor& x) {
+Tensor detach(const Tensor &x) {
   ensure_valid(x, "detach");
   return Tensor(x.shape(), x.data(), false);
 }
 
-Tensor exp_op(const Tensor& x) {
+Tensor exp_op(const Tensor &x) {
   ensure_valid(x, "exp_op");
   const bool req = x.requires_grad();
   Tensor out(x.shape(), req);
@@ -674,17 +688,18 @@ Tensor exp_op(const Tensor& x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n]() {
+    on->backward_fn = [xn, on_ptr, n]() {
       for (std::size_t i = 0; i < n; ++i) {
-        xn->grad[i] += on->grad[i] * on->data[i];
+        xn->grad[i] += on_ptr->grad[i] * on_ptr->data[i];
       }
     };
   }
   return out;
 }
 
-Tensor log_op(const Tensor& x) {
+Tensor log_op(const Tensor &x) {
   ensure_valid(x, "log_op");
   const bool req = x.requires_grad();
   Tensor out(x.shape(), req);
@@ -692,7 +707,8 @@ Tensor log_op(const Tensor& x) {
   for (std::size_t i = 0; i < n; ++i) {
     const Scalar v = x.data()[i];
     if (v <= 0.0) {
-      throw std::domain_error("log_op: input elements must be strictly positive.");
+      throw std::domain_error(
+          "log_op: input elements must be strictly positive.");
     }
     out.data()[i] = std::log(v);
   }
@@ -700,17 +716,18 @@ Tensor log_op(const Tensor& x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n]() {
+    on->backward_fn = [xn, on_ptr, n]() {
       for (std::size_t i = 0; i < n; ++i) {
-        xn->grad[i] += on->grad[i] / xn->data[i];
+        xn->grad[i] += on_ptr->grad[i] / xn->data[i];
       }
     };
   }
   return out;
 }
 
-Tensor clamp(const Tensor& x, Scalar min_val, Scalar max_val) {
+Tensor clamp(const Tensor &x, Scalar min_val, Scalar max_val) {
   ensure_valid(x, "clamp");
   if (min_val > max_val) {
     throw std::invalid_argument("clamp: min_val must be <= max_val.");
@@ -726,12 +743,13 @@ Tensor clamp(const Tensor& x, Scalar min_val, Scalar max_val) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, n, min_val, max_val]() {
+    on->backward_fn = [xn, on_ptr, n, min_val, max_val]() {
       for (std::size_t i = 0; i < n; ++i) {
         const Scalar v = xn->data[i];
         if (v >= min_val && v <= max_val) {
-          xn->grad[i] += on->grad[i];
+          xn->grad[i] += on_ptr->grad[i];
         }
       }
     };
@@ -739,7 +757,7 @@ Tensor clamp(const Tensor& x, Scalar min_val, Scalar max_val) {
   return out;
 }
 
-Tensor log_softmax(const Tensor& x) {
+Tensor log_softmax(const Tensor &x) {
   ensure_valid(x, "log_softmax");
   const std::size_t rows = x.rows();
   const std::size_t cols = x.cols();
@@ -766,17 +784,18 @@ Tensor log_softmax(const Tensor& x) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, rows, cols]() {
+    on->backward_fn = [xn, on_ptr, rows, cols]() {
       for (std::size_t r = 0; r < rows; ++r) {
         const std::size_t off = r * cols;
         Scalar grad_sum = 0.0;
         for (std::size_t c = 0; c < cols; ++c) {
-          grad_sum += on->grad[off + c];
+          grad_sum += on_ptr->grad[off + c];
         }
         for (std::size_t c = 0; c < cols; ++c) {
-          const Scalar prob = std::exp(on->data[off + c]);
-          xn->grad[off + c] += on->grad[off + c] - prob * grad_sum;
+          const Scalar prob = std::exp(on_ptr->data[off + c]);
+          xn->grad[off + c] += on_ptr->grad[off + c] - prob * grad_sum;
         }
       }
     };
@@ -784,15 +803,17 @@ Tensor log_softmax(const Tensor& x) {
   return out;
 }
 
-Tensor gather(const Tensor& x, const std::vector<std::size_t>& indices) {
+Tensor gather(const Tensor &x, const std::vector<std::size_t> &indices) {
   ensure_valid(x, "gather");
   if (x.ndim() != 2) {
-    throw std::invalid_argument("gather: expected a 2D tensor of shape (N, A).");
+    throw std::invalid_argument(
+        "gather: expected a 2D tensor of shape (N, A).");
   }
   const std::size_t rows = x.rows();
   const std::size_t cols = x.cols();
   if (indices.size() != rows) {
-    throw std::invalid_argument("gather: indices.size() must match tensor rows.");
+    throw std::invalid_argument(
+        "gather: indices.size() must match tensor rows.");
   }
 
   const bool req = x.requires_grad();
@@ -807,10 +828,160 @@ Tensor gather(const Tensor& x, const std::vector<std::size_t>& indices) {
   if (req) {
     auto xn = x.node();
     auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
     on->parents = {xn};
-    on->backward_fn = [xn, on, rows, cols, indices]() {
+    on->backward_fn = [xn, on_ptr, rows, cols, indices]() {
       for (std::size_t r = 0; r < rows; ++r) {
-        xn->grad[r * cols + indices[r]] += on->grad[r];
+        xn->grad[r * cols + indices[r]] += on_ptr->grad[r];
+      }
+    };
+  }
+  return out;
+}
+
+Tensor dueling_combine(const Tensor &value, const Tensor &advantage) {
+  ensure_valid(value, "dueling_combine");
+  ensure_valid(advantage, "dueling_combine");
+  if (value.ndim() != 2 || value.cols() != 1 || advantage.ndim() != 2) {
+    throw std::invalid_argument(
+        "dueling_combine: expected value (N, 1) and advantage (N, A).");
+  }
+  const std::size_t rows = advantage.rows();
+  const std::size_t cols = advantage.cols();
+  if (value.rows() != rows) {
+    throw std::invalid_argument("dueling_combine: batch dimension mismatch.");
+  }
+
+  const Scalar inv_cols = 1.0 / static_cast<Scalar>(cols);
+  const bool req = value.requires_grad() || advantage.requires_grad();
+  Tensor out({rows, cols}, req);
+
+  for (std::size_t r = 0; r < rows; ++r) {
+    const std::size_t off = r * cols;
+    Scalar mean_adv = 0.0;
+    for (std::size_t c = 0; c < cols; ++c) {
+      mean_adv += advantage.data()[off + c];
+    }
+    mean_adv *= inv_cols;
+
+    const Scalar v = value.data()[r];
+    for (std::size_t c = 0; c < cols; ++c) {
+      out.data()[off + c] = v + (advantage.data()[off + c] - mean_adv);
+    }
+  }
+
+  if (req) {
+    auto vn = value.node();
+    auto an = advantage.node();
+    auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
+    on->parents = {vn, an};
+    on->backward_fn = [vn, an, on_ptr, rows, cols, inv_cols]() {
+      for (std::size_t r = 0; r < rows; ++r) {
+        const std::size_t off = r * cols;
+        Scalar grad_sum = 0.0;
+        for (std::size_t c = 0; c < cols; ++c) {
+          grad_sum += on_ptr->grad[off + c];
+        }
+        if (vn->requires_grad) {
+          vn->grad[r] += grad_sum;
+        }
+        if (an->requires_grad) {
+          const Scalar grad_mean = grad_sum * inv_cols;
+          for (std::size_t c = 0; c < cols; ++c) {
+            an->grad[off + c] += on_ptr->grad[off + c] - grad_mean;
+          }
+        }
+      }
+    };
+  }
+  return out;
+}
+
+Tensor weighted_mse_loss(const Tensor &pred, const Tensor &target,
+                         const Tensor &weights) {
+  ensure_valid(pred, "weighted_mse_loss");
+  ensure_valid(target, "weighted_mse_loss");
+  ensure_valid(weights, "weighted_mse_loss");
+  ensure_same_shape(pred, target, "weighted_mse_loss");
+  ensure_same_shape(pred, weights, "weighted_mse_loss");
+
+  const std::size_t n = pred.size();
+  const Scalar inv_n = 1.0 / static_cast<Scalar>(n);
+  Scalar acc = 0.0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const Scalar d = pred.data()[i] - target.data()[i];
+    acc += weights.data()[i] * d * d;
+  }
+
+  const bool req = pred.requires_grad() || target.requires_grad();
+  Tensor out = Tensor::scalar(acc * inv_n, req);
+
+  if (req) {
+    auto pn = pred.node();
+    auto tn = target.node();
+    auto wn = weights.node();
+    auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
+    on->parents = {pn, tn};
+    on->backward_fn = [pn, tn, wn, on_ptr, n, inv_n]() {
+      const Scalar scale = 2.0 * inv_n * on_ptr->grad[0];
+      for (std::size_t i = 0; i < n; ++i) {
+        const Scalar d = pn->data[i] - tn->data[i];
+        const Scalar g = scale * wn->data[i] * d;
+        if (pn->requires_grad)
+          pn->grad[i] += g;
+        if (tn->requires_grad)
+          tn->grad[i] -= g;
+      }
+    };
+  }
+  return out;
+}
+
+Tensor weighted_huber_loss(const Tensor &pred, const Tensor &target,
+                           const Tensor &weights, Scalar delta) {
+  ensure_valid(pred, "weighted_huber_loss");
+  ensure_valid(target, "weighted_huber_loss");
+  ensure_valid(weights, "weighted_huber_loss");
+  ensure_same_shape(pred, target, "weighted_huber_loss");
+  ensure_same_shape(pred, weights, "weighted_huber_loss");
+  if (delta <= 0.0) {
+    throw std::invalid_argument("weighted_huber_loss: delta must be > 0.");
+  }
+
+  const std::size_t n = pred.size();
+  const Scalar inv_n = 1.0 / static_cast<Scalar>(n);
+  Scalar acc = 0.0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const Scalar d = pred.data()[i] - target.data()[i];
+    const Scalar ad = std::abs(d);
+    const Scalar h =
+        (ad <= delta) ? (0.5 * d * d) : (delta * (ad - 0.5 * delta));
+    acc += weights.data()[i] * h;
+  }
+
+  const bool req = pred.requires_grad() || target.requires_grad();
+  Tensor out = Tensor::scalar(acc * inv_n, req);
+
+  if (req) {
+    auto pn = pred.node();
+    auto tn = target.node();
+    auto wn = weights.node();
+    auto on = out.node();
+    Tensor::Node *on_ptr = on.get();
+    on->parents = {pn, tn};
+    on->backward_fn = [pn, tn, wn, on_ptr, n, inv_n, delta]() {
+      const Scalar scale = inv_n * on_ptr->grad[0];
+      for (std::size_t i = 0; i < n; ++i) {
+        const Scalar d = pn->data[i] - tn->data[i];
+        const Scalar ad = std::abs(d);
+        const Scalar g = (ad <= delta) ? d : (d > 0.0 ? delta : -delta);
+        const Scalar wg = scale * wn->data[i] * g;
+        if (pn->requires_grad)
+          pn->grad[i] += wg;
+        if (tn->requires_grad)
+          tn->grad[i] -= wg;
       }
     };
   }

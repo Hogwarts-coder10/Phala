@@ -131,6 +131,13 @@ void bind_nn(nb::module_ &m) {
   nn_mod.def("clip_grad_norm", &clip_grad_norm, nb::arg("params"),
              nb::arg("max_norm"));
 
+  nn_mod.def("dueling_combine", &dueling_combine, nb::arg("value"),
+             nb::arg("advantage"));
+  nn_mod.def("weighted_mse_loss", &weighted_mse_loss, nb::arg("pred"),
+             nb::arg("target"), nb::arg("weights"));
+  nn_mod.def("weighted_huber_loss", &weighted_huber_loss, nb::arg("pred"),
+             nb::arg("target"), nb::arg("weights"), nb::arg("delta") = 1.0);
+
   nb::class_<Linear>(nn_mod, "Linear")
       .def(nb::init<std::size_t, std::size_t, bool, std::uint64_t>(),
            nb::arg("in_features"), nb::arg("out_features"),

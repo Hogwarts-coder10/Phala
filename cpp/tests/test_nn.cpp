@@ -8,10 +8,9 @@
 #include <cmath>
 #include <functional>
 
-#include "phala/nn/tensor.hpp"
 #include "phala/nn/layers.hpp"
 #include "phala/nn/optim.hpp"
-
+#include "phala/nn/tensor.hpp"
 
 using phala::nn::Scalar;
 using phala::nn::Tensor;
@@ -143,9 +142,8 @@ TEST(TensorAutogradTest, LeakyReLUAndGeLUGradCheck) {
   check_grad(x, [&]() {
     return phala::nn::mse_loss(phala::nn::leaky_relu(x, 0.1), target);
   });
-  check_grad(x, [&]() {
-    return phala::nn::mse_loss(phala::nn::gelu(x), target);
-  });
+  check_grad(x,
+             [&]() { return phala::nn::mse_loss(phala::nn::gelu(x), target); });
 }
 
 TEST(TensorAutogradTest, SoftmaxRowWiseAndGradCheck) {
@@ -164,15 +162,10 @@ TEST(TensorAutogradTest, SoftmaxRowWiseAndGradCheck) {
 TEST(TensorAutogradTest, LogExpClampGradCheck) {
   Tensor x({3}, {0.5, 1.2, 2.0}, true);
 
-  check_grad(x, [&]() {
-    return phala::nn::sum(phala::nn::exp_op(x));
-  });
-  check_grad(x, [&]() {
-    return phala::nn::sum(phala::nn::log_op(x));
-  });
-  check_grad(x, [&]() {
-    return phala::nn::sum(phala::nn::clamp(x, 0.8, 1.5));
-  });
+  check_grad(x, [&]() { return phala::nn::sum(phala::nn::exp_op(x)); });
+  check_grad(x, [&]() { return phala::nn::sum(phala::nn::log_op(x)); });
+  check_grad(x,
+             [&]() { return phala::nn::sum(phala::nn::clamp(x, 0.8, 1.5)); });
 }
 
 TEST(TensorAutogradTest, LogSoftmaxAndGatherGradCheck) {
@@ -181,8 +174,12 @@ TEST(TensorAutogradTest, LogSoftmaxAndGatherGradCheck) {
 
   Tensor lsm = phala::nn::log_softmax(logits);
   // exp(log_softmax) sums to 1 per row
-  EXPECT_NEAR(std::exp(lsm.at(0, 0)) + std::exp(lsm.at(0, 1)) + std::exp(lsm.at(0, 2)), 1.0, 1e-12);
-  EXPECT_NEAR(std::exp(lsm.at(1, 0)) + std::exp(lsm.at(1, 1)) + std::exp(lsm.at(1, 2)), 1.0, 1e-12);
+  EXPECT_NEAR(std::exp(lsm.at(0, 0)) + std::exp(lsm.at(0, 1)) +
+                  std::exp(lsm.at(0, 2)),
+              1.0, 1e-12);
+  EXPECT_NEAR(std::exp(lsm.at(1, 0)) + std::exp(lsm.at(1, 1)) +
+                  std::exp(lsm.at(1, 2)),
+              1.0, 1e-12);
 
   check_grad(logits, [&]() {
     Tensor chosen = phala::nn::gather(phala::nn::log_softmax(logits), actions);
@@ -201,3 +198,35 @@ TEST(TensorAutogradTest, DetachStopsGradients) {
   EXPECT_NEAR(x.grad()[1], 0.0, 1e-12);
 }
 
+TEST(TensorAutogradTest, DuelingCombineGradCheck) {
+  Tensor value({2, 1}, {1.2, -0.7}, true);
+  Tensor advantage({2, 3}, {0.4, -0.2, 0.8, -0.5, 1.1, 0.3}, true);
+  Tensor target({2, 3}, {0.5, 0.0, 1.0, -0.2, 0.8, 0.1}, false);
+
+  // Row mean of Q equals V(s)
+  Tensor q = phala::nn::dueling_combine(value, advantage);
+  EXPECT_NEAR((q.at(0, 0) + q.at(0, 1) + q.at(0, 2)) / 3.0, value.at(0, 0),
+              1e-12);
+  EXPECT_NEAR((q.at(1, 0) + q.at(1, 1) + q.at(1, 2)) / 3.0, value.at(1, 0),
+              1e-12);
+
+  auto loss_fn = [&]() {
+    return phala::nn::mse_loss(phala::nn::dueling_combine(value, advantage),
+                               target);
+  };
+  check_grad(value, loss_fn);
+  check_grad(advantage, loss_fn);
+}
+
+TEST(TensorAutogradTest, WeightedLossesGradCheck) {
+  Tensor pred({4}, {0.3, -1.8, 0.9, 2.4}, true);
+  Tensor target({4}, {0.0, -0.2, 0.5, 0.1}, false);
+  Tensor weights({4}, {1.0, 0.4, 0.7, 0.2}, false);
+
+  check_grad(pred, [&]() {
+    return phala::nn::weighted_mse_loss(pred, target, weights);
+  });
+  check_grad(pred, [&]() {
+    return phala::nn::weighted_huber_loss(pred, target, weights, 1.0);
+  });
+}

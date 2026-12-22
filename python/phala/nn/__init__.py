@@ -34,6 +34,9 @@ clamp = _nn.clamp
 log_softmax = _nn.log_softmax
 gather = _nn.gather
 clip_grad_norm = _nn.clip_grad_norm
+dueling_combine = _nn.dueling_combine
+weighted_mse_loss = _nn.weighted_mse_loss
+weighted_huber_loss = _nn.weighted_huber_loss
 
 __all__ = [
     "Activation",
@@ -63,4 +66,7 @@ __all__ = [
     "log_softmax",
     "gather",
     "clip_grad_norm",
+    "dueling_combine",
+    "weighted_mse_loss",
+    "weighted_huber_loss"
 ]

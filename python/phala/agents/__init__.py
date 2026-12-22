@@ -13,6 +13,7 @@ from phala.agents.tabular import (
     SARSA,
 )
 from phala.agents.traces import SARSALambda, WatkinsQLambda
+from phala.agents.dqn import DQN, DQNConfig, DoubleDQN, DuelingDQN
 
 __all__ = [
     "BaseTabularAgent",
@@ -29,5 +30,9 @@ __all__ = [
     "SARSALambda",
     "SemiGradientSarsaLambda",
     "WatkinsQLambda",
+    "DQN",
+    "DQNConfig",
+    "DoubleDQN",
+    "DuelingDQN",
 ]
 
