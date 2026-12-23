@@ -14,6 +14,7 @@ from phala.agents.tabular import (
 )
 from phala.agents.traces import SARSALambda, WatkinsQLambda
 from phala.agents.dqn import DQN, DQNConfig, DoubleDQN, DuelingDQN
+from phala.agents.reinforce import REINFORCE, REINFORCEConfig
 
 __all__ = [
     "BaseTabularAgent",
@@ -34,5 +35,7 @@ __all__ = [
     "DQNConfig",
     "DoubleDQN",
     "DuelingDQN",
+    "REINFORCE",
+    "REINFORCEConfig",
 ]
 
