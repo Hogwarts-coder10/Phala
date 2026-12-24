@@ -67,8 +67,5 @@ test-command = "pytest {project}/tests/python"
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
 
-[tool.cibuildwheel.macos]
-archs = ["arm64", "x86_64"]
-
 [tool.cibuildwheel.windows]
 archs = ["AMD64"]
