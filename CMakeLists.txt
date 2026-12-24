@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.21)
 
 project(
     phala
-    VERSION 0.2.0
+    VERSION 0.3.0
     DESCRIPTION "From-scratch Reinforcement Learning library with Python algorithms and C++20 core"
     LANGUAGES CXX
 )

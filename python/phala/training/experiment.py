@@ -55,7 +55,7 @@ def save_checkpoint(
     np.savez(out_dir / "state.npz", **arrays)
 
     manifest: dict[str, Any] = {
-        "phala_version": getattr(phala, "__version__", "0.2.0"),
+        "phala_version": getattr(phala, "__version__", "0.3.0"),
         "agent_class": type(agent).__name__,
         "num_actions": int(agent.num_actions),
         "discount_factor": float(agent.discount_factor),
@@ -147,7 +147,7 @@ class ExperimentTracker:
         run_dir.mkdir(parents=True, exist_ok=True)
         payload = {
             "name": run.name,
-            "phala_version": getattr(phala, "__version__", "0.2.0"),
+            "phala_version": getattr(phala, "__version__", "0.3.0"),
             "created_at_utc": run.created_at_utc,
             "config": run.config,
             "metrics": run.metrics,

@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.3.0] - 2026-12-24
+
+### Added
+- **C++20 Neural Network & Autograd Core (`phala.nn`, M21–M22):** Dependency-free 1D/2D `Tensor`, reverse-mode autograd, dense layers, `MLP`, `Adam`, target-network sync, gradient clipping, and zero-copy NumPy views via `nanobind`.
+- **Dueling & PER Autograd Ops:** Added `dueling_combine`, `weighted_mse_loss`, and `weighted_huber_loss` with finite-difference gradient checks.
+- **C++20 Experience Replay (`phala.replay`, M23):** Flat contiguous SoA `ReplayBuffer` and SumTree-backed `PrioritizedReplayBuffer` with stratified sampling, explicit `set_beta()`, normalized importance-sampling weights, and separate `terminated`/`truncated` flags.
+- **Deep Q-Networks (`phala.agents`, M24):** Implemented `DQN`, `DoubleDQN`, and `DuelingDQN` with optional PER, soft/hard target updates, `terminated`-only bootstrapping, and white-box `.explain()`.
+- **REINFORCE (`phala.agents`, M25):** On-policy Monte Carlo policy gradient with optional value baseline, return normalization, entropy bonus, and white-box `.explain()`.
+- **Examples & CI:** Added `examples/dqn_cartpole.py`, `examples/reinforce_cartpole.py`, and `cibuildwheel` multi-platform release workflow.
+
+### Fixed
+- **Autograd Memory Leak:** Replaced `std::shared_ptr` self-captures inside `backward_fn` lambdas in `cpp/src/nn/tensor.cpp` with raw non-owning `Node*` pointers to eliminate reference cycles.
+- **Environment Step Unpacking:** Handled both `StepResult` objects and Gymnasium-style 5-tuples across `DQN` and `REINFORCE`.
+
+
 ## \[0.2.0\] — 2026-12-16
 
 ### Added
