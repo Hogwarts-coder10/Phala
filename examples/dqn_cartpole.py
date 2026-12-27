@@ -63,7 +63,6 @@ def main() -> None:
     )
     episodes = 350
     agent = DuelingDQN(state_dim=4, num_actions=2, config=cfg)
-    episodes = 250
     history = agent.fit(env, episodes=episodes, max_steps_per_episode=500)        
     rewards = history["episode_rewards"]
     for i in range(0, len(rewards), 50):
