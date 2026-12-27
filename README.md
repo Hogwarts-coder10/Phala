@@ -1,3 +1,8 @@
+<p align="center">
+  <img src="docs/phala-rowan-medium-italic.svg" alt="Phala Logo" width="250">
+</p>
+
+
 # Phala
 
 **Phala** is a hybrid **C++20 + Python** reinforcement learning library built for **first-principles clarity**, **zero-copy memory efficiency**, and **white-box state-level explainability**.
