@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/phala-rowan-medium-italic.svg" alt="Phala Logo" width="250">
+  <img src="docs/phala-rowan-medium-italic.svg" alt="Phala Logo" width="100%">
 </p>
 
 
