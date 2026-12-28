@@ -15,6 +15,7 @@ from phala.agents.tabular import (
 from phala.agents.traces import SARSALambda, WatkinsQLambda
 from phala.agents.dqn import DQN, DQNConfig, DoubleDQN, DuelingDQN
 from phala.agents.reinforce import REINFORCE, REINFORCEConfig
+from phala.agents.actor_critic import A2C, A2CConfig, compute_gae
 
 __all__ = [
     "BaseTabularAgent",
@@ -37,5 +38,8 @@ __all__ = [
     "DuelingDQN",
     "REINFORCE",
     "REINFORCEConfig",
+    "A2C",
+    "A2CConfig",
+    "compute_gae",
 ]
 
