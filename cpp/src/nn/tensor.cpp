@@ -348,11 +348,14 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
   Tensor out({m, n}, req);
 
   // Loop order i-p-j for cache-friendly contiguous row access
+  const Scalar *ap = a.data().data();
+  const Scalar *bp = b.data().data();
+  Scalar *op = out.data().data();
   for (std::size_t i = 0; i < m; ++i) {
     for (std::size_t p = 0; p < k; ++p) {
-      const Scalar aip = a.data()[i * k + p];
+      const Scalar aip = ap[i * k + p];
       for (std::size_t j = 0; j < n; ++j) {
-        out.data()[i * n + j] += aip * b.data()[p * n + j];
+        op[i * n + j] += aip * bp[p * n + j];
       }
     }
   }
@@ -378,13 +381,15 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
       }
       if (bn->requires_grad) {
         // dB += A^T @ dC
-        for (std::size_t p = 0; p < k; ++p) {
-          for (std::size_t j = 0; j < n; ++j) {
-            Scalar acc = 0.0;
-            for (std::size_t i = 0; i < m; ++i) {
-              acc += an->data[i * k + p] * on_ptr->grad[i * n + j];
+        const Scalar *ad = an->data.data();
+        const Scalar *gc = on_ptr->grad.data();
+        Scalar *gb = bn->grad.data();
+        for (std::size_t i = 0; i < m; ++i) {
+          for (std::size_t p = 0; p < k; ++p) {
+            const Scalar aip = ad[i * k + p];
+            for (std::size_t j = 0; j < n; ++j) {
+              gb[p * n + j] += aip * gc[i * n + j];
             }
-            bn->grad[p * n + j] += acc;
           }
         }
       }
