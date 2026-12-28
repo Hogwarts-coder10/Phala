@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 V SS Karthik
 
+#if defined(_MSC_VER)
+#define PHALA_RESTRICT __restrict
+#elif defined(__GNUC__) || defined(__clang__)
+#define PHALA_RESTRICT __restrict__
+#else
+#define PHALA_RESTRICT
+#endif
+
 #include "phala/nn/tensor.hpp"
 
 #include <algorithm>
@@ -347,15 +355,20 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
   const bool req = a.requires_grad() || b.requires_grad();
   Tensor out({m, n}, req);
 
-  // Loop order i-p-j for cache-friendly contiguous row access
-  const Scalar *ap = a.data().data();
-  const Scalar *bp = b.data().data();
-  Scalar *op = out.data().data();
+  // Loop order i-p-j with hoisted row pointers + restrict for
+  // auto-vectorization
+  const Scalar *PHALA_RESTRICT ap = a.data().data();
+  const Scalar *PHALA_RESTRICT bp = b.data().data();
+  Scalar *PHALA_RESTRICT op = out.data().data();
+
   for (std::size_t i = 0; i < m; ++i) {
+    Scalar *PHALA_RESTRICT op_row = op + i * n;
+    const Scalar *PHALA_RESTRICT ap_row = ap + i * k;
     for (std::size_t p = 0; p < k; ++p) {
-      const Scalar aip = ap[i * k + p];
+      const Scalar aip = ap_row[p];
+      const Scalar *PHALA_RESTRICT bp_row = bp + p * n;
       for (std::size_t j = 0; j < n; ++j) {
-        op[i * n + j] += aip * bp[p * n + j];
+        op_row[j] += aip * bp_row[j];
       }
     }
   }
@@ -380,15 +393,18 @@ Tensor matmul(const Tensor &a, const Tensor &b) {
         }
       }
       if (bn->requires_grad) {
-        // dB += A^T @ dC
-        const Scalar *ad = an->data.data();
-        const Scalar *gc = on_ptr->grad.data();
-        Scalar *gb = bn->grad.data();
+        const Scalar *PHALA_RESTRICT ad = an->data.data();
+        const Scalar *PHALA_RESTRICT gc = on_ptr->grad.data();
+        Scalar *PHALA_RESTRICT gb = bn->grad.data();
+
         for (std::size_t i = 0; i < m; ++i) {
+          const Scalar *PHALA_RESTRICT ad_row = ad + i * k;
+          const Scalar *PHALA_RESTRICT gc_row = gc + i * n;
           for (std::size_t p = 0; p < k; ++p) {
-            const Scalar aip = ad[i * k + p];
+            const Scalar aip = ad_row[p];
+            Scalar *PHALA_RESTRICT gb_row = gb + p * n;
             for (std::size_t j = 0; j < n; ++j) {
-              gb[p * n + j] += aip * gc[i * n + j];
+              gb_row[j] += aip * gc_row[j];
             }
           }
         }
