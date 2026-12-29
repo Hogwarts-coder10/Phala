@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Sequence
+from pathlib import Path
 
 import numpy as np
 
@@ -430,6 +431,46 @@ class DQN:
             "prioritized": self.config.prioritized,
             "epsilon": self.current_epsilon,
         }
+
+    def save(self, path: str | Path) -> Path:
+        """Save agent config, training counters, and online/target weights to `.npz`."""
+        from phala.agents.serialization import save_checkpoint
+
+        return save_checkpoint(
+            path,
+            agent_type="DQN",
+            state_dim=self.state_dim,
+            num_actions=self.num_actions,
+            config=self.config,
+            networks={"online_net": self.online_net, "target_net": self.target_net},
+            extra={
+                "total_steps": self.total_steps,
+                "update_steps": self.update_steps,
+            },
+        )
+
+    @classmethod
+    def load(cls, path: str | Path) -> DQN:
+        """Restore a `DQN` (including `DoubleDQN` / `DuelingDQN`) from a `.npz` checkpoint."""
+        from phala.agents.serialization import load_checkpoint, restore_network_weights
+
+        meta, nets = load_checkpoint(path, expected_agent_type="DQN")
+        cfg_dict = dict(meta["config"])
+        if "hidden_sizes" in cfg_dict:
+            cfg_dict["hidden_sizes"] = tuple(cfg_dict["hidden_sizes"])
+
+        agent = cls(
+            state_dim=meta["state_dim"],
+            num_actions=meta["num_actions"],
+            config=DQNConfig(**cfg_dict),
+        )
+        restore_network_weights(agent.online_net, nets["online_net"])
+        restore_network_weights(agent.target_net, nets["target_net"])
+        extra = meta.get("extra", {})
+        agent.total_steps = int(extra.get("total_steps", 0))
+        agent.update_steps = int(extra.get("update_steps", 0))
+        return agent
+
 
 
 class DoubleDQN(DQN):
