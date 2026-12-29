@@ -370,3 +370,37 @@ class PPO:
             "clip_eps": self.config.clip_eps,
         }
 
+    def save(self, path: str | Path) -> Path:
+        """Save agent config, training metadata, and actor/critic weights to `.npz`."""
+        from phala.agents.serialization import save_checkpoint
+
+        return save_checkpoint(
+            path,
+            agent_type="PPO",
+            state_dim=self.state_dim,
+            num_actions=self.num_actions,
+            config=self.config,
+            networks={"policy_net": self.policy_net, "value_net": self.value_net},
+            extra={"total_steps": self.total_steps},
+        )
+
+    @classmethod
+    def load(cls, path: str | Path) -> PPO:
+        """Restore a `PPO` agent from a `.npz` checkpoint."""
+        from phala.agents.serialization import load_checkpoint, restore_network_weights
+
+        meta, nets = load_checkpoint(path, expected_agent_type="PPO")
+        cfg_dict = dict(meta["config"])
+        if "hidden_sizes" in cfg_dict:
+            cfg_dict["hidden_sizes"] = tuple(cfg_dict["hidden_sizes"])
+
+        agent = cls(
+            state_dim=meta["state_dim"],
+            num_actions=meta["num_actions"],
+            config=PPOConfig(**cfg_dict),
+        )
+        restore_network_weights(agent.policy_net, nets["policy_net"])
+        restore_network_weights(agent.value_net, nets["value_net"])
+        agent.total_steps = int(meta.get("extra", {}).get("total_steps", 0))
+        return agent
+
