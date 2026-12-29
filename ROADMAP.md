@@ -249,14 +249,14 @@ A fresh clone can build, install and import Phala in a clean environment. The C+
 
 ### Tasks
 
-* \[ \] Profile tensor operations and autograd overhead.
-* \[ \] Profile memory usage and Python/C++ data movement.
-* \[ \] Evaluate CPU/GPU execution trade-offs.
-* \[ \] Benchmark `DQN`, `REINFORCE`, `A2C`, and `PPO` side-by-side (and against reference baselines).
-* \[ \] Add/verify model and agent checkpoint serialization (`save`/`load`).
-* \[ \] Finalize Deep RL documentation and tutorials.
-* \[ \] Revisit macOS `cibuildwheel` target when justified.
-* \[ \] Publish Deep RL release (`v0.4.0` / `v1.0.0`).
+* \[x] Profile tensor operations and autograd overhead.
+* \[x] Profile memory usage and Python/C++ data movement.
+* \[x] Evaluate CPU/GPU execution trade-offs.
+* \[x] Benchmark `DQN`, `REINFORCE`, `A2C`, and `PPO` side-by-side (and against reference baselines).
+* \[x] Add/verify model and agent checkpoint serialization (`save`/`load`).
+* \[x] Finalize Deep RL documentation and tutorials.
+* \[x] Revisit macOS `cibuildwheel` target when justified.
+* \[x] Publish Deep RL release (`v0.4.0` / `v1.0.0`).
 
 ### Exit Criteria
 

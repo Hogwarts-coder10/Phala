@@ -5,6 +5,6 @@
 
 namespace phala {
 
-std::string_view core_version() noexcept { return "0.3.0"; }
+std::string_view core_version() noexcept { return "0.4.0"; }
 
 } // namespace phala

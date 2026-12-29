@@ -1,7 +1,4 @@
-<p align="center">
-  <img src="docs/phala-rowan-medium-italic.svg" alt="Phala Logo" width="100%">
-</p>
-
+<p align="center"> <img src="docs/phala-rowan-medium-italic.svg" alt="Phala Logo" width="100%"> </p>
 
 # Phala
 
@@ -32,6 +29,11 @@ Instead of hiding Bellman updates and Q-table transitions behind opaque training
 * **Linear Function Approximation & Continuous Control (`phala.features`, `phala.agents`, `phala.env`):**
   * C++20 feature extractors: Sutton & Barto asymmetric multi-tiling `TileCoding` ($O(m)$ sparse active tile updates) and normalized grid `RBFFeatures` with optional bias term.
   * `SemiGradientSarsaLambda` with sparse active eligibility traces, zero-copy `weights` and `eligibility_traces` NumPy views, native C++20 rollout loops for `CartPole` and `MountainCar`, and `.explain(state)` feature-norm and action-advantage diagnostics.
+* **C++20 Deep RL Core (`phala.nn`, `phala.replay`, `phala.agents`):**
+  * Dependency-free 1D/2D `Tensor` and reverse-mode autograd engine with `MLP`, `Adam`, gradient clipping, target-network sync, zero-copy NumPy views via `nanobind`, and portable `matmul` auto-vectorization (`PHALA_RESTRICT`).
+  * Flat contiguous SoA `ReplayBuffer` and SumTree-backed `PrioritizedReplayBuffer` with stratified sampling, explicit `set_beta()`, and normalized importance-sampling weights.
+  * Value-based and policy-gradient agents with white-box `.explain(state)` diagnostics: `DQN`, `DoubleDQN`, `DuelingDQN`, `REINFORCE` (with optional baseline), `A2C`, and `PPO` (PPO-Clip with shared `compute_gae(...)`).
+  * Safe, dependency-free `.npz` + JSON checkpoint serialization (`save()` / `load()`, `allow_pickle=False`) across all Deep RL agents.
 * **Classic, Continuous & Custom Environments (`phala.env`):**
   * Discrete tabular benchmarks (`GridWorld`, `FrozenLake`, `CliffWalking`, `MultiArmedBandit`, `TabularMDP` / `MdpEnvironment`) and continuous `Box`-space control benchmarks (`CartPole`, `MountainCar`) with explicit `terminated` vs. `truncated` semantics and reproducible `SeedManager` / `CppRng` streams.
 * **Training Orchestration, Evaluation & Experiment Tracking (`phala.training`, `phala.evaluation`):**
@@ -234,6 +236,30 @@ obs0, _ = env.reset(seed=7)
 print(agent.explain(obs0)["summary"])
 ```
 
+### 7. Deep RL (`PPO`) & Checkpoint Serialization (`phala.agents`)
+
+```python
+from phala.agents import PPO, PPOConfig
+from phala.env import CartPole
+
+env = CartPole(max_steps=500, seed=42)
+agent = PPO(
+    state_dim=4,
+    num_actions=2,
+    config=PPOConfig(hidden_sizes=(64, 64), activation="tanh", seed=42),
+)
+agent.fit(env, episodes=150)
+
+# Save config, training counters, and actor/critic weights
+agent.save("checkpoints/ppo_cartpole.npz")
+
+# Restore into a fresh agent with strict agent_type and shape validation
+restored = PPO.load("checkpoints/ppo_cartpole.npz")
+obs0, _ = env.reset(seed=42)
+info = restored.explain(obs0)
+print(f"Greedy action: {info['greedy_action']} | V(s0): {info['state_value']:.3f}")
+```
+
 ---
 
 ## Performance Highlights
@@ -243,6 +269,15 @@ Built on a zero-copy C++20 core (`phala._core`), Phala delivers:
 * **Up to 104.5x faster** Value Iteration than dense NumPy (`0.064 ms` vs. `6.676 ms` on `FrozenLake`).
 * **5.18M+ steps/sec** (`24.7x` faster than pure Python) for native C++20 tabular control loops on `CliffWalking`.
 * **4 real episodes** to solve an $8 \times 8$ barrier maze using `DynaQ(planning_steps=25)`.
+
+**Deep RL on `CartPole` (CPU, portable C++20 `-O3` with `PHALA_RESTRICT`):**
+
+| Agent | Wall Time | Throughput | Eval Return | Solved At |
+| :--- | :---: | :---: | :---: | :---: |
+| `DQN` | `0.67s` | `11,704 step/s` | `141.1 ± 17.6` | `None` |
+| `REINFORCE` | `1.15s` | `52,460 step/s` | `500.0 ± 0.0` | `273` |
+| `A2C` | `1.17s` | `47,561 step/s` | `500.0 ± 0.0` | `263` |
+| `PPO` | `3.29s` | `34,911 step/s` | `500.0 ± 0.0` | `116` |
 
 See [`benchmarks/README.md`](benchmarks/README.md) for full methodology, hardware specs, and complete tables, or run `python benchmarks/run_benchmarks.py`.
 

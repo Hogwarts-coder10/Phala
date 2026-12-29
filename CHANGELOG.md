@@ -5,6 +5,28 @@ All notable changes to **Phala** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
+## [0.4.0] - 2026-12-29
+
+### Added
+- **Actor-Critic & GAE (`phala.agents`, M26):**
+  - Added shared `compute_gae(...)` with exact `terminated` vs. `truncated` bootstrapping.
+  - Implemented `A2C` with GAE, entropy bonus, gradient clipping, and white-box `.explain()`.
+  - Implemented `PPO` (PPO-Clip) with multi-epoch minibatch updates, `approx_kl` early stopping, `clip_fraction` tracking, and white-box `.explain()`.
+  - Added `examples/a2c_cartpole.py` and `examples/ppo_cartpole.py`.
+- **Deep RL Checkpoint Serialization (`phala.agents.serialization`, M27.3):**
+  - Added dependency-free `.npz` + JSON metadata checkpointing (`allow_pickle=False`) with `format_version`, `agent_type`, parameter count, and tensor-shape validation; restores weights in place via `Tensor.copy_from_numpy`.
+  - Added `save(path)` and `load(path)` across `PPO`, `A2C`, `REINFORCE` (including optional baseline `value_net`), and `DQN` (including `DoubleDQN` and `DuelingDQN`).
+  - Added round-trip and validation tests in `tests/python/test_m27_serialization.py`.
+- **Deep RL Benchmark Suite (M27.1):**
+  - Added `benchmarks/bench_nn_ops.py` and `benchmarks/bench_deep_rl.py` with saved baselines under `benchmarks/results/`.
+
+### Performance
+- **Portable `matmul` Auto-Vectorization (`cpp/src/nn/tensor.cpp`, M27.2):** Added portable `PHALA_RESTRICT` (`__restrict__` / `__restrict`) and hoisted row pointers in forward `matmul` and backward `dB += A^T @ dC` without `-march=native` to preserve portable wheel compatibility.
+  - **Micro-benchmarks:** `mlp_64x64_bs64_fwd` `0.8363` → `0.1811 ms` (**4.62×**), `mlp_64x64_bs32_fwd` `0.4278` → `0.1005 ms` (**4.26×**), `mlp_64x64_bs256_fwd` `3.6219` → `1.1054 ms` (**3.28×**), `mlp_64x64_bs256_mse_fwd_bwd` `5.0540` → `1.6411 ms` (**3.08×**).
+  - **CartPole end-to-end:** `DQN` `1.16s` → `0.67s` (**11,704 step/s**, **1.72×**), `REINFORCE` `1.34s` → `1.15s` (**52,460 step/s**, **1.16×**), `A2C` `1.32s` → `1.17s` (**47,561 step/s**, **1.13×**), `PPO` `3.94s` → `3.29s` (**34,911 step/s**, **1.20×**).
+  - **Memory & Boundary Check:** `0.72 KB` net growth (`1.34 KB` peak) across 1,000 fwd+bwd iterations; `from_numpy`/`to_numpy` transfers steady at `0.5–0.9 µs`.
+
+
 
 ## [0.3.0] - 2026-12-24
 
