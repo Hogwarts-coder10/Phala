@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://phala.dev/schemas/gpu-cli-v1.json",
+  "title": "Phala GPU CLI Output Schema v1",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "phala_version",
+    "backend_abi_version",
+    "command",
+    "devices",
+    "backends",
+    "checks",
+    "recommendation"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "phala_version": { "type": "string", "minLength": 1 },
+    "backend_abi_version": { "type": ["integer", "null"], "minimum": 1 },
+    "command": { "enum": ["detect", "doctor"] },
+    "devices": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["identity", "name", "vendor", "available_backends", "capabilities"],
+        "properties": {
+          "identity": {
+            "type": "object",
+            "required": ["runtime_id", "pci_bdf", "uuid", "luid"],
+            "properties": {
+              "runtime_id": { "type": "string", "minLength": 1 },
+              "pci_bdf": { "type": ["string", "null"] },
+              "uuid": { "type": ["string", "null"] },
+              "luid": { "type": ["string", "null"] }
+            }
+          },
+          "name": { "type": "string" },
+          "vendor": { "enum": ["intel", "nvidia", "amd", "unknown"] },
+          "integrated": { "type": ["boolean", "null"] },
+          "shared_memory": { "type": ["boolean", "null"] },
+          "memory_bytes": { "type": ["integer", "null"], "minimum": 0 },
+          "available_backends": {
+            "type": "array",
+            "items": { "enum": ["vulkan", "cuda", "hip", "sycl"] }
+          },
+          "capabilities": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["fp32", "fp64", "fp16", "bf16"],
+              "properties": {
+                "fp32": { "enum": ["unknown", "unsupported", "supported"] },
+                "fp64": { "enum": ["unknown", "unsupported", "supported"] },
+                "fp16": { "enum": ["unknown", "unsupported", "supported"] },
+                "bf16": { "enum": ["unknown", "unsupported", "supported"] }
+              }
+            }
+          }
+        }
+      }
+    },
+    "backends": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "status", "installed", "package", "reason_code"],
+        "properties": {
+          "id": { "enum": ["vulkan", "cuda", "hip", "sycl"] },
+          "status": {
+            "enum": ["compatible", "incompatible", "runtime_missing", "planned", "error"]
+          },
+          "installed": { "type": "boolean" },
+          "package": { "type": ["string", "null"] },
+          "version": { "type": ["string", "null"] },
+          "reason_code": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "reason_code", "message"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "status": { "enum": ["pass", "fail", "warn", "not_tested"] },
+          "reason_code": { "type": ["string", "null"] },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "recommendation": {
+      "type": ["object", "null"],
+      "required": ["backend", "reason_code"],
+      "properties": {
+        "backend": { "enum": ["vulkan", "cuda", "hip", "sycl"] },
+        "reason_code": { "type": "string" }
+      }
+    }
+  }
+}
