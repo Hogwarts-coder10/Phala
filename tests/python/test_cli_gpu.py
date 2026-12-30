@@ -24,7 +24,6 @@ REQUIRED_SCHEMA_KEYS = {
     "recommendation",
 }
 
-
 def test_detect_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> None:
     rc = main(["gpu", "detect", "--json"])
     assert rc == 0
@@ -35,8 +34,8 @@ def test_detect_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> N
     assert data["schema_version"] == 1
     assert data["command"] == "detect"
     assert data["backend_abi_version"] is None
-    assert data["devices"] == []
-    assert data["recommendation"] is None
+    assert isinstance(data["devices"], list)
+    assert data["recommendation"] is None or data["recommendation"]["backend"] == "vulkan"
     ids = {b["id"] for b in data["backends"]}
     assert ids == {"vulkan", "cuda", "hip", "sycl"}
 
@@ -52,7 +51,7 @@ def test_doctor_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> N
     assert data["command"] == "doctor"
     statuses = {c["name"]: c["status"] for c in data["checks"]}
     assert statuses["cpu_core"] == "pass"
-    assert statuses["hardware_discovery"] == "not_tested"
+    assert statuses["hardware_discovery"] in {"pass", "warn"}
     assert statuses["memory_allocation"] == "not_tested"
     assert statuses["kernel_execution"] == "not_tested"
 

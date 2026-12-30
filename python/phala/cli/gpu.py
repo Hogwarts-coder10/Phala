@@ -29,7 +29,6 @@ def _print_gpu_extra_hint(command: str) -> int:
     )
     return 1
 
-
 def _format_backend_status(entry: dict[str, Any]) -> str:
     status = entry["status"]
     reason = entry.get("reason_code")
@@ -37,8 +36,14 @@ def _format_backend_status(entry: dict[str, Any]) -> str:
         return "Planned (not shipped)"
     if status == "error":
         return f"Error ({reason})"
+    if status == "compatible":
+        if entry.get("installed"):
+            return f"Compatible (installed {entry.get('version') or 'unknown'})"
+        return "Compatible (backend not installed)"
+    if status == "incompatible":
+        return f"Incompatible ({reason})"
     if not entry.get("installed"):
-        return "Not installed"
+        return f"Runtime missing ({reason})" if reason else "Not installed"
     return f"Installed ({entry.get('version') or 'unknown'})"
 
 
@@ -51,18 +56,39 @@ def cmd_detect(args: argparse.Namespace) -> int:
     print("Phala — GPU Hardware Discovery")
     devices = payload["devices"]
     if not devices:
-        print("No GPU devices reported (hardware probing arrives in M30).")
+        print("No GPU devices detected.")
     else:
         for idx, dev in enumerate(devices):
             print(f"Device {idx}: {dev['name']}")
+            print(f"  Vendor: {dev['vendor'].capitalize()}")
+            integrated = dev.get("integrated")
+            if integrated is True:
+                print("  Type:   Integrated")
+            elif integrated is False:
+                print("  Type:   Discrete")
+            else:
+                print("  Type:   Unknown")
+            shared = dev.get("shared_memory")
+            if shared is True:
+                print("  Memory: Shared")
+            elif shared is False:
+                print("  Memory: Dedicated")
+            bdf = dev["identity"].get("pci_bdf")
+            if bdf:
+                print(f"  PCI:    {bdf}")
+            vk_caps = dev.get("capabilities", {}).get("vulkan")
+            if vk_caps:
+                print(f"  Vulkan: fp32={vk_caps['fp32']}, fp64={vk_caps['fp64']}")
 
     print("\nBackend compatibility:")
     for backend in payload["backends"]:
         print(f"  {backend['id']:<8} {_format_backend_status(backend)}")
 
-    print(f"\n{INSTALL_HINT}")
+    rec = payload.get("recommendation")
+    if rec:
+        print(f"\nRecommended backend: {rec['backend']}")
+    print(f"{INSTALL_HINT}")
     return 0
-
 
 def cmd_info(_args: argparse.Namespace) -> int:
     print("Phala — Environment Info")
