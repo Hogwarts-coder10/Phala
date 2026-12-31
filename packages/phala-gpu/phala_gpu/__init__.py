@@ -16,7 +16,21 @@ from phala_gpu.registry import (
     validate_descriptor,
     version_in_range,
 )
+
 from phala_gpu.resolver import ResolutionResult, resolve_backend
+
+from phala_gpu.installer import (
+    DEFAULT_VERSION_SPECS,
+    InstallPlan,
+    InstallResult,
+    build_install_plan,
+    build_uninstall_plan,
+    format_plan,
+    install_backend,
+    is_externally_managed,
+    is_in_virtualenv,
+    uninstall_backend,
+)
 
 __all__ = [
     "ALLOWLISTED_PACKAGES",
@@ -30,4 +44,14 @@ __all__ = [
     "resolve_backend",
     "validate_descriptor",
     "version_in_range",
+    "DEFAULT_VERSION_SPECS",
+    "InstallPlan",
+    "InstallResult",
+    "build_install_plan",
+    "build_uninstall_plan",
+    "format_plan",
+    "install_backend",
+    "is_externally_managed",
+    "is_in_virtualenv",
+    "uninstall_backend",
 ]

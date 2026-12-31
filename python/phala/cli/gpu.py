@@ -128,20 +128,6 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 1 if has_failure else 0
 
 
-def cmd_setup(args: argparse.Namespace) -> int:
-    if args.backend in discovery.PLANNED_BACKENDS:
-        sys.stderr.write(
-            f"Backend '{args.backend}' is planned and not shipped in this release.\n"
-        )
-        return 1
-    if not discovery.has_gpu_extra():
-        return _print_gpu_extra_hint("setup")
-    sys.stderr.write(
-        "Backend resolution and installation are scheduled for M32.\n"
-    )
-    return 1
-
-
 def cmd_test(_args: argparse.Namespace) -> int:
     if not discovery.has_gpu_extra():
         return _print_gpu_extra_hint("test")
@@ -155,12 +141,52 @@ def cmd_benchmark(_args: argparse.Namespace) -> int:
     sys.stderr.write("GPU benchmarking is deferred until a backend runtime exists.\n")
     return 1
 
+def cmd_setup(args: argparse.Namespace) -> int:
+    if args.backend in discovery.PLANNED_BACKENDS:
+        sys.stderr.write(
+            f"Backend '{args.backend}' is planned and not shipped in this release.\n"
+        )
+        return 1
+    if not discovery.has_gpu_extra():
+        return _print_gpu_extra_hint("setup")
 
-def cmd_remove(_args: argparse.Namespace) -> int:
+    from phala_gpu import discover_registry, install_backend, resolve_backend
+
+    payload = discovery.build_detect_payload()
+    devices = payload["devices"]
+    reg = discover_registry()
+    resolution = resolve_backend(
+        devices,
+        requested_backend=args.backend,
+        registry=reg,
+        os_name=platform.system().lower(),
+    )
+    device_name = devices[0]["name"] if devices else None
+    result = install_backend(
+        resolution,
+        device_name=device_name,
+        dry_run=args.dry_run,
+    )
+    stream = sys.stdout if result.ok else sys.stderr
+    stream.write(result.message + "\n")
+    return 0 if result.ok else 1
+
+
+def cmd_remove(args: argparse.Namespace) -> int:
+    if args.backend in discovery.PLANNED_BACKENDS:
+        sys.stderr.write(
+            f"Backend '{args.backend}' is planned and not shipped in this release.\n"
+        )
+        return 1
     if not discovery.has_gpu_extra():
         return _print_gpu_extra_hint("remove")
-    sys.stderr.write("Backend removal is scheduled for M32.\n")
-    return 1
+
+    from phala_gpu import uninstall_backend
+
+    result = uninstall_backend(args.backend, dry_run=args.dry_run)
+    stream = sys.stdout if result.ok else sys.stderr
+    stream.write(result.message + "\n")
+    return 0 if result.ok else 1
 
 
 def register_subparser(
@@ -207,5 +233,16 @@ def register_subparser(
     p_bench.set_defaults(handler=cmd_benchmark)
 
     p_remove = gpu_sub.add_parser("remove", help="Uninstall an optional backend.")
+    p_remove.add_argument(
+        "--backend",
+        choices=discovery.ALL_BACKENDS,
+        default="vulkan",
+        help="Backend to remove (default: vulkan).",
+    )
+    p_remove.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Show uninstall plan without modifying the environment.",
+    )
     p_remove.set_defaults(handler=cmd_remove)
 
