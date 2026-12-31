@@ -140,6 +140,10 @@ def test_uninstall_dry_run_and_cancel() -> None:
     assert runner.call_count == 0
 
 
+@pytest.mark.skipif(
+    not discovery._has_real_vulkan_gpu(discovery.detect_devices()),
+    reason="No hardware Vulkan GPU on runner.",
+)
 def test_cli_setup_dry_run_uses_phala_gpu(capsys: pytest.CaptureFixture[str]) -> None:
     with mock.patch.object(discovery, "has_gpu_extra", return_value=True):
         rc = main(["gpu", "setup", "--backend", "vulkan", "--dry-run"])
@@ -147,4 +151,17 @@ def test_cli_setup_dry_run_uses_phala_gpu(capsys: pytest.CaptureFixture[str]) ->
     out = capsys.readouterr().out
     assert "phala-backend-vulkan" in out
     assert "Dry run complete" in out
+
+def test_cli_setup_dry_run_without_vulkan_gpu(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with (
+        mock.patch.object(discovery, "has_gpu_extra", return_value=True),
+        mock.patch.object(
+            discovery, "build_detect_payload", return_value={"devices": []}
+        ),
+    ):
+        rc = main(["gpu", "setup", "--backend", "vulkan", "--dry-run"])
+    assert rc == 1
+    assert "No hardware Vulkan GPU device was detected." in capsys.readouterr().err
 
