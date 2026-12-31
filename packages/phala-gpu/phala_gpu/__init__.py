@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 V SS Karthik
+
+"""
+Phala optional GPU management layer (M31: registry & resolver).
+"""
+
+from phala_gpu.registry import (
+    ALLOWLISTED_PACKAGES,
+    BackendDescriptor,
+    BackendEntry,
+    EXPECTED_ABI_VERSION,
+    PLANNED_BACKENDS,
+    discover_registry,
+    load_plugin_descriptor,
+    validate_descriptor,
+    version_in_range,
+)
+from phala_gpu.resolver import ResolutionResult, resolve_backend
+
+__all__ = [
+    "ALLOWLISTED_PACKAGES",
+    "BackendDescriptor",
+    "BackendEntry",
+    "EXPECTED_ABI_VERSION",
+    "PLANNED_BACKENDS",
+    "ResolutionResult",
+    "discover_registry",
+    "load_plugin_descriptor",
+    "resolve_backend",
+    "validate_descriptor",
+    "version_in_range",
+]

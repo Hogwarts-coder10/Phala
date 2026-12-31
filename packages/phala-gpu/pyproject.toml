@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phala-gpu"
+version = "0.1.0"
+description = "Optional GPU backend registry, resolver, and management layer for Phala."
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+authors = [{ name = "V SS Karthik" }]
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["phala_gpu*"]
+

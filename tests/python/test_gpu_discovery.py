@@ -4,9 +4,11 @@
 """
 Unit tests for M30 Linux sysfs/Vulkan discovery and conservative dedup.
 """
+
+from __future__ import annotations
+
 import os
 import pytest
-from __future__ import annotations
 
 from pathlib import Path
 from unittest import mock
