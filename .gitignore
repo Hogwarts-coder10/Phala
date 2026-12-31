@@ -15,6 +15,8 @@ dist/
 *.dll
 *.pyd
 *.exe
+*.spv
+cpp/src/backends/vulkan/feasibility_probe
 
 # CMake & FetchContent
 CMakeFiles/

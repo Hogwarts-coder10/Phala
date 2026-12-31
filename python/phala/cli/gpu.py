@@ -90,16 +90,6 @@ def cmd_detect(args: argparse.Namespace) -> int:
     print(f"{INSTALL_HINT}")
     return 0
 
-def cmd_info(_args: argparse.Namespace) -> int:
-    print("Phala — Environment Info")
-    print(f"  Phala version: {discovery.get_phala_version()}")
-    print(f"  Python:        {platform.python_version()}")
-    print(f"  Platform:      {platform.platform()}")
-    print(f"  phala-gpu:     {'installed' if discovery.has_gpu_extra() else 'not installed'}")
-    print("\nBackends:")
-    for backend in discovery.list_backends():
-        print(f"  {backend['id']:<8} {_format_backend_status(backend)}")
-    return 0
 
 
 def cmd_list(_args: argparse.Namespace) -> int:
@@ -112,20 +102,6 @@ def cmd_list(_args: argparse.Namespace) -> int:
             f"package={pkg} version={ver}"
         )
     return 0
-
-
-def cmd_doctor(args: argparse.Namespace) -> int:
-    payload = discovery.build_doctor_payload()
-    has_failure = any(c["status"] == "fail" for c in payload["checks"])
-    if args.json:
-        _emit_json(payload)
-        return 1 if has_failure else 0
-
-    print("Phala — GPU Doctor")
-    for check in payload["checks"]:
-        label = check["status"].upper().replace("_", " ")
-        print(f"  [{label:<10}] {check['name']}: {check['message']}")
-    return 1 if has_failure else 0
 
 
 def cmd_test(_args: argparse.Namespace) -> int:
@@ -188,6 +164,56 @@ def cmd_remove(args: argparse.Namespace) -> int:
     stream.write(result.message + "\n")
     return 0 if result.ok else 1
 
+
+def cmd_info(_args: argparse.Namespace) -> int:
+    if not discovery.has_gpu_extra():
+        print("Phala — Environment Info")
+        print(f"  Phala version: {discovery.get_phala_version()}")
+        print(f"  Python:        {platform.python_version()}")
+        print(f"  Platform:      {platform.platform()}")
+        print("  phala-gpu:     not installed")
+        print("\nBackends:")
+        for backend in discovery.list_backends():
+            print(f"  {backend['id']:<8} {_format_backend_status(backend)}")
+        return 0
+
+    from phala_gpu import collect_info
+
+    info = collect_info()
+    print("Phala — Environment Info")
+    print(f"  Phala version: {info['phala_version']}")
+    print(f"  Python:        {info['python_version']}")
+    print(f"  Platform:      {info['platform']}")
+    print(f"  phala-gpu:     installed (ABI v{info['expected_abi_version']})")
+    print(f"  Devices:       {len(info['devices'])}")
+    print("\nBackends:")
+    for backend in info["backends"]:
+        print(f"  {backend['id']:<8} {_format_backend_status(backend)}")
+    res = info["resolution"]
+    print(f"\nResolver: {res['status']} ({res['reason_code']})")
+    for reason in res["reasons"]:
+        print(f"  - {reason}")
+    return 0
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    if discovery.has_gpu_extra():
+        from phala_gpu import collect_doctor_payload
+
+        payload = collect_doctor_payload()
+    else:
+        payload = discovery.build_doctor_payload()
+
+    has_failure = any(c["status"] == "fail" for c in payload["checks"])
+    if args.json:
+        _emit_json(payload)
+        return 1 if has_failure else 0
+
+    print("Phala — GPU Doctor")
+    for check in payload["checks"]:
+        label = check["status"].upper().replace("_", " ")
+        print(f"  [{label:<10}] {check['name']}: {check['message']}")
+    return 1 if has_failure else 0
 
 def register_subparser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],

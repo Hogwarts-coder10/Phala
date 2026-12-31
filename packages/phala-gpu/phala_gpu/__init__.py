@@ -32,6 +32,12 @@ from phala_gpu.installer import (
     uninstall_backend,
 )
 
+from phala_gpu.diagnostics import (
+    collect_doctor_payload,
+    collect_info,
+    validate_schema_v1,
+)
+
 __all__ = [
     "ALLOWLISTED_PACKAGES",
     "BackendDescriptor",
@@ -54,4 +60,7 @@ __all__ = [
     "is_externally_managed",
     "is_in_virtualenv",
     "uninstall_backend",
+    "collect_doctor_payload",
+    "collect_info",
+    "validate_schema_v1",
 ]
