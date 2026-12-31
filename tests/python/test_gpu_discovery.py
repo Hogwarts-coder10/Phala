@@ -4,7 +4,8 @@
 """
 Unit tests for M30 Linux sysfs/Vulkan discovery and conservative dedup.
 """
-
+import os
+import pytest
 from __future__ import annotations
 
 from pathlib import Path
@@ -21,6 +22,10 @@ def test_normalize_pci_bdf() -> None:
     assert discovery.normalize_pci_bdf(None) is None
 
 
+@pytest.mark.skipif(
+    os.name == "nt",
+    reason="Linux sysfs PCI BDF directory names contain ':' which are invalid on Windows.",
+)
 def test_probe_linux_sysfs_filters_display_class(tmp_path: Path) -> None:
     gpu_dir = tmp_path / "0000:00:02.0"
     gpu_dir.mkdir()
