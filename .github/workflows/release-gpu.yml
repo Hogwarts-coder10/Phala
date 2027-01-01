@@ -1,0 +1,92 @@
+name: Release GPU Packages to PyPI
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-phala-backend-vulkan:
+    name: Build phala-backend-vulkan (manylinux x86_64)
+    runs-on: ubuntu-latest
+    container:
+      image: quay.io/pypa/manylinux_2_28_x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Vulkan headers and glslang
+        run: |
+          dnf install -y epel-release
+          dnf install -y vulkan-headers glslang cmake
+
+      - name: Build wheel
+        run: |
+          /opt/python/cp312-cp312/bin/python -m pip install --upgrade pip build auditwheel
+          /opt/python/cp312-cp312/bin/python -m build --wheel packages/phala-backend-vulkan -o /tmp/raw-dist
+
+      - name: Repair wheel for manylinux and verify no hard link to libvulkan
+        run: |
+          mkdir -p dist-vulkan /tmp/whl-check
+          /opt/python/cp312-cp312/bin/auditwheel repair /tmp/raw-dist/phala_backend_vulkan-*.whl -w dist-vulkan
+          unzip -q dist-vulkan/phala_backend_vulkan-*.whl -d /tmp/whl-check
+          if readelf -d /tmp/whl-check/phala_backend_vulkan/libphala_vulkan.so | grep -qi vulkan; then
+            echo "ERROR: libphala_vulkan.so is hard-linked against libvulkan!"
+            exit 1
+          fi
+          echo "OK: no hard link to libvulkan"
+
+      - name: Upload Vulkan wheel artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-vulkan
+          path: dist-vulkan/*.whl
+
+  build-python-packages:
+    name: Build phala & phala-gpu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build distributions
+        run: |
+          python -m pip install --upgrade pip build
+          mkdir -p dist-py
+          python -m build . -o dist-py
+          python -m build packages/phala-gpu -o dist-py
+
+      - name: Upload Python artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-py
+          path: dist-py/*
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: [build-phala-backend-vulkan, build-python-packages]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    environment:
+      name: pypi
+      url: https://pypi.org/p/phala
+    permissions:
+      id-token: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+

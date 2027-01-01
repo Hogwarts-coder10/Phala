@@ -17,5 +17,6 @@ vulkan = "phala_backend_vulkan:register"
 [tool.scikit-build]
 cmake.version = ">=3.20"
 wheel.packages = ["phala_backend_vulkan"]
+wheel.py-api = "py3"
 cmake.args = ["-DPHALA_VULKAN_BUILD_TESTS=OFF"]
 
