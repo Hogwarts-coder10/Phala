@@ -71,24 +71,46 @@ jobs:
           name: dist-py
           path: dist-py/*
 
-  publish-pypi:
-    name: Publish to PyPI
-    needs: [build-phala-backend-vulkan, build-phala-gpu]
+    publish-vulkan:
+    name: Publish phala-backend-vulkan to PyPI
+    needs: [build-phala-backend-vulkan]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/vulkan-v')
     environment:
-      name: pypi
+      name: pypi-vulkan
       url: https://pypi.org/p/phala-backend-vulkan
     permissions:
       id-token: write
     steps:
-      - name: Download all artifacts
+      - name: Download Vulkan wheel
         uses: actions/download-artifact@v4
         with:
-          path: dist
-          merge-multiple: true
+          name: dist-vulkan
+          path: dist/
 
-      - name: Publish to PyPI
+      - name: Publish phala-backend-vulkan
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+
+  publish-gpu:
+    name: Publish phala-gpu to PyPI
+    needs: [build-phala-gpu]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/vulkan-v')
+    environment:
+      name: pypi-gpu
+      url: https://pypi.org/p/phala-gpu
+    permissions:
+      id-token: write
+    steps:
+      - name: Download phala-gpu artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: dist-py
+          path: dist/
+
+      - name: Publish phala-gpu
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist/
