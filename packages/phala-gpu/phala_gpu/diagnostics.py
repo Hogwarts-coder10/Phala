@@ -138,6 +138,10 @@ def collect_doctor_payload() -> dict[str, Any]:
     )
 
     checks = list(payload["checks"])
+    runtime_checks = _run_vulkan_runtime_checks(reg)
+    if runtime_checks is not None:
+        checks = [runtime_checks.get(c["name"], c) for c in checks]
+
     if resolution.status == "compatible":
         checks.append(
             {
@@ -168,4 +172,94 @@ def collect_doctor_payload() -> dict[str, Any]:
 
     payload["checks"] = checks
     return payload
+
+
+def _run_vulkan_runtime_checks(
+    reg: dict[str, Any],
+) -> dict[str, dict[str, Any]] | None:
+    """
+    Run live Vulkan alloc/exec checks if the backend plugin is available.
+    Returns updated check dicts for `memory_allocation` and `kernel_execution`,
+    or `None` to leave them as `not_tested`.
+    """
+    entry = reg.get("vulkan")
+    if entry is None or not entry.installed or entry.status != "available":
+        return None
+
+    try:
+        import phala_backend_vulkan
+    except Exception as exc:
+        msg = f"Failed to import phala_backend_vulkan: {exc}"
+        return {
+            "memory_allocation": {
+                "name": "memory_allocation",
+                "status": "fail",
+                "reason_code": "BACKEND_IMPORT_FAILED",
+                "message": msg,
+            },
+            "kernel_execution": {
+                "name": "kernel_execution",
+                "status": "fail",
+                "reason_code": "BACKEND_IMPORT_FAILED",
+                "message": msg,
+            },
+        }
+
+    probe_res = phala_backend_vulkan.probe()
+    if not probe_res.get("ok"):
+        # No usable Vulkan runtime/device (e.g. headless CI with wheel installed).
+        reason = probe_res.get("error") or "Vulkan probe did not find a usable device."
+        return {
+            "memory_allocation": {
+                "name": "memory_allocation",
+                "status": "not_tested",
+                "reason_code": probe_res.get("reason_code"),
+                "message": f"Skipped: {reason}",
+            },
+            "kernel_execution": {
+                "name": "kernel_execution",
+                "status": "not_tested",
+                "reason_code": probe_res.get("reason_code"),
+                "message": f"Skipped: {reason}",
+            },
+        }
+
+    try:
+        st_res = phala_backend_vulkan.run_self_test()
+    finally:
+        phala_backend_vulkan.shutdown()
+
+    if st_res.get("ok"):
+        max_err = st_res.get("max_abs_err", 0.0)
+        return {
+            "memory_allocation": {
+                "name": "memory_allocation",
+                "status": "pass",
+                "reason_code": None,
+                "message": "Vulkan host-visible storage buffer allocation and mapping verified.",
+            },
+            "kernel_execution": {
+                "name": "kernel_execution",
+                "status": "pass",
+                "reason_code": None,
+                "message": f"Embedded SPIR-V FP32 vec_add passed (max_abs_err={max_err:g}).",
+            },
+        }
+
+    err_msg = st_res.get("error") or "Vulkan self-test failed."
+    rc = st_res.get("reason_code") or "VULKAN_SELF_TEST_FAILED"
+    return {
+        "memory_allocation": {
+            "name": "memory_allocation",
+            "status": "fail",
+            "reason_code": rc,
+            "message": err_msg,
+        },
+        "kernel_execution": {
+            "name": "kernel_execution",
+            "status": "fail",
+            "reason_code": rc,
+            "message": err_msg,
+        },
+    }
 
