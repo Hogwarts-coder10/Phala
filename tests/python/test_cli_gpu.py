@@ -24,6 +24,22 @@ REQUIRED_SCHEMA_KEYS = {
     "recommendation",
 }
 
+def test_doctor_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> None:
+    with mock.patch("phala_gpu.diagnostics.discover_registry", return_value={}):
+        rc = main(["gpu", "doctor", "--json"])
+    assert rc == 0
+    captured = capsys.readouterr()
+    assert captured.err == ""
+    data = json.loads(captured.out)
+    assert set(data.keys()) >= REQUIRED_SCHEMA_KEYS
+    assert data["schema_version"] == 1
+    assert data["command"] == "doctor"
+    statuses = {c["name"]: c["status"] for c in data["checks"]}
+    assert statuses["cpu_core"] == "pass"
+    assert statuses["hardware_discovery"] in {"pass", "warn"}
+    assert statuses["memory_allocation"] == "not_tested"
+    assert statuses["kernel_execution"] == "not_tested"
+
 def test_detect_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> None:
     rc = main(["gpu", "detect", "--json"])
     assert rc == 0
@@ -39,21 +55,6 @@ def test_detect_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> N
     ids = {b["id"] for b in data["backends"]}
     assert ids == {"vulkan", "cuda", "hip", "sycl"}
 
-
-def test_doctor_json_schema_v1_cpu_only(capsys: pytest.CaptureFixture[str]) -> None:
-    rc = main(["gpu", "doctor", "--json"])
-    assert rc == 0
-    captured = capsys.readouterr()
-    assert captured.err == ""
-    data = json.loads(captured.out)
-    assert set(data.keys()) >= REQUIRED_SCHEMA_KEYS
-    assert data["schema_version"] == 1
-    assert data["command"] == "doctor"
-    statuses = {c["name"]: c["status"] for c in data["checks"]}
-    assert statuses["cpu_core"] == "pass"
-    assert statuses["hardware_discovery"] in {"pass", "warn"}
-    assert statuses["memory_allocation"] == "not_tested"
-    assert statuses["kernel_execution"] == "not_tested"
 
 
 @pytest.mark.parametrize("subcmd", ["detect", "info", "list", "doctor"])

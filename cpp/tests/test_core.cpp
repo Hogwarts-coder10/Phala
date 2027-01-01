@@ -6,7 +6,7 @@
 #include "phala/core/version.hpp"
 
 TEST(PhalaCoreTest, ReturnsExpectedVersion) {
-  EXPECT_EQ(phala::core_version(), "0.4.0");
+  EXPECT_EQ(phala::core_version(), "0.5.0");
 }
 
 TEST(PhalaCoreTest, CompiledWithCpp20OrLater) {

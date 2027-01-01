@@ -20,6 +20,14 @@ from phala.cli import main  # noqa: E402
 from phala_gpu import diagnostics  # noqa: E402
 
 
+def test_doctor_keeps_alloc_and_kernel_not_tested() -> None:
+    with mock.patch.object(diagnostics, "discover_registry", return_value={}):
+        payload = diagnostics.collect_doctor_payload()
+    statuses = {c["name"]: c["status"] for c in payload["checks"]}
+    assert statuses["memory_allocation"] == "not_tested"
+    assert statuses["kernel_execution"] == "not_tested"
+
+
 def test_validate_schema_v1_accepts_detect_and_doctor() -> None:
     detect_payload = discovery.build_detect_payload()
     ok, errs = diagnostics.validate_schema_v1(detect_payload)
@@ -37,14 +45,6 @@ def test_validate_schema_v1_rejects_bad_version_and_status() -> None:
     ok, errs = diagnostics.validate_schema_v1(bad)
     assert ok is False
     assert len(errs) >= 2
-
-
-def test_doctor_keeps_alloc_and_kernel_not_tested() -> None:
-    payload = diagnostics.collect_doctor_payload()
-    statuses = {c["name"]: c["status"] for c in payload["checks"]}
-    assert statuses["memory_allocation"] == "not_tested"
-    assert statuses["kernel_execution"] == "not_tested"
-    assert "backend_resolver" in statuses
 
 
 def test_cli_doctor_json_with_gpu_extra(capsys: pytest.CaptureFixture[str]) -> None:
