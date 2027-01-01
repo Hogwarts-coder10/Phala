@@ -37,7 +37,7 @@ jobs:
           mkdir -p dist-vulkan /tmp/whl-check
           /opt/python/cp312-cp312/bin/auditwheel repair /tmp/raw-dist/phala_backend_vulkan-*.whl -w dist-vulkan
           unzip -q dist-vulkan/phala_backend_vulkan-*.whl -d /tmp/whl-check
-          if readelf -d /tmp/whl-check/phala_backend_vulkan/libphala_vulkan.so | grep -qi vulkan; then
+          if readelf -d /tmp/whl-check/phala_backend_vulkan/libphala_vulkan.so | grep NEEDED | grep -qi libvulkan; then
             echo "ERROR: libphala_vulkan.so is hard-linked against libvulkan!"
             exit 1
           fi
