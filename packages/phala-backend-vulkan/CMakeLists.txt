@@ -64,3 +64,6 @@ if(PHALA_VULKAN_BUILD_TESTS)
     target_compile_options(test_vulkan_abi PRIVATE -Wall -Wextra)
 endif()
 
+install(TARGETS phala_vulkan
+    LIBRARY DESTINATION phala_backend_vulkan
+)
