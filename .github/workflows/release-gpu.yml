@@ -3,7 +3,7 @@ name: Release GPU Packages to PyPI
 on:
   push:
     tags:
-      - "v*"
+      - "vulkan-v*"
   workflow_dispatch:
 
 permissions:
@@ -18,10 +18,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Vulkan headers and glslang
+      - name: Install Vulkan headers, cmake, and glslangValidator
         run: |
-          dnf install -y epel-release
-          dnf install -y vulkan-headers glslang cmake
+          dnf install -y vulkan-headers cmake unzip curl
+          curl -sSL -o /tmp/glslang.zip \
+            https://github.com/KhronosGroup/glslang/releases/download/16.7.0/glslang-16.7.0-linux-x86_64-release.zip
+          unzip -q /tmp/glslang.zip -d /tmp/glslang
+          install -m 0755 /tmp/glslang/bin/glslangValidator /usr/local/bin/glslangValidator
+          glslangValidator --version
 
       - name: Build wheel
         run: |
@@ -45,8 +49,8 @@ jobs:
           name: dist-vulkan
           path: dist-vulkan/*.whl
 
-  build-python-packages:
-    name: Build phala & phala-gpu
+  build-phala-gpu:
+    name: Build phala-gpu
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -55,14 +59,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Build distributions
+      - name: Build phala-gpu distribution
         run: |
           python -m pip install --upgrade pip build
           mkdir -p dist-py
-          python -m build . -o dist-py
           python -m build packages/phala-gpu -o dist-py
 
-      - name: Upload Python artifacts
+      - name: Upload phala-gpu artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist-py
@@ -70,12 +73,12 @@ jobs:
 
   publish-pypi:
     name: Publish to PyPI
-    needs: [build-phala-backend-vulkan, build-python-packages]
+    needs: [build-phala-backend-vulkan, build-phala-gpu]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/vulkan-v')
     environment:
       name: pypi
-      url: https://pypi.org/p/phala
+      url: https://pypi.org/p/phala-backend-vulkan
     permissions:
       id-token: write
     steps:
