@@ -263,3 +263,182 @@ def _run_vulkan_runtime_checks(
         },
     }
 
+def run_gpu_test(backend_id: str = "vulkan") -> dict[str, Any]:
+    """
+    Run the backend's built-in kernel correctness self-test against a CPU reference.
+    """
+    import time
+
+    reg = discover_registry()
+    bid = backend_id.strip().lower()
+    entry = reg.get(bid)
+
+    if entry is None:
+        return {
+            "ok": False,
+            "status": "fail",
+            "backend": bid,
+            "reason_code": "UNKNOWN_BACKEND",
+            "message": f"Unknown backend '{bid}'.",
+        }
+    if entry.status == "planned":
+        return {
+            "ok": False,
+            "status": "not_tested",
+            "backend": bid,
+            "reason_code": "BACKEND_PLANNED_NOT_SHIPPED",
+            "message": f"Backend '{bid}' is planned and not shipped in this release.",
+        }
+    if not entry.installed or entry.status != "available":
+        return {
+            "ok": False,
+            "status": "not_tested",
+            "backend": bid,
+            "reason_code": entry.reason_code or "BACKEND_NOT_INSTALLED",
+            "message": f"Backend '{bid}' is not installed. Run 'phala gpu setup --backend {bid}' first.",
+        }
+
+    try:
+        import phala_backend_vulkan
+    except Exception as exc:
+        return {
+            "ok": False,
+            "status": "fail",
+            "backend": bid,
+            "reason_code": "BACKEND_IMPORT_FAILED",
+            "message": f"Failed to import phala_backend_vulkan: {exc}",
+        }
+
+    probe_res = phala_backend_vulkan.probe()
+    if not probe_res.get("ok"):
+        return {
+            "ok": False,
+            "status": "not_tested",
+            "backend": bid,
+            "reason_code": probe_res.get("reason_code"),
+            "message": probe_res.get("error") or "No usable Vulkan device found.",
+        }
+
+    t0 = time.perf_counter()
+    try:
+        st_res = phala_backend_vulkan.run_self_test()
+    finally:
+        phala_backend_vulkan.shutdown()
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    if st_res.get("ok"):
+        max_err = st_res.get("max_abs_err", 0.0)
+        return {
+            "ok": True,
+            "status": "pass",
+            "backend": bid,
+            "reason_code": None,
+            "max_abs_err": float(max_err),
+            "elapsed_ms": elapsed_ms,
+            "message": f"Vulkan FP32 self-test passed (max_abs_err={max_err:g}, {elapsed_ms:.2f} ms).",
+        }
+
+    return {
+        "ok": False,
+        "status": "fail",
+        "backend": bid,
+        "reason_code": st_res.get("reason_code") or "VULKAN_SELF_TEST_FAILED",
+        "elapsed_ms": elapsed_ms,
+        "message": st_res.get("error") or "Vulkan self-test failed.",
+    }
+
+
+def run_gpu_benchmark(
+    backend_id: str = "vulkan",
+    *,
+    warmup: int = 2,
+    iters: int = 10,
+) -> dict[str, Any]:
+    """
+    Time repeated executions of the backend's built-in FP32 self-test.
+    """
+    import statistics
+    import time
+
+    reg = discover_registry()
+    bid = backend_id.strip().lower()
+    entry = reg.get(bid)
+
+    if entry is None or entry.status == "planned" or not entry.installed or entry.status != "available":
+        return {
+            "ok": False,
+            "status": "not_tested",
+            "backend": bid,
+            "reason_code": entry.reason_code if entry else "UNKNOWN_BACKEND",
+            "message": f"Backend '{bid}' is not available. Run 'phala gpu setup' first.",
+        }
+
+    try:
+        import phala_backend_vulkan
+    except Exception as exc:
+        return {
+            "ok": False,
+            "status": "fail",
+            "backend": bid,
+            "reason_code": "BACKEND_IMPORT_FAILED",
+            "message": f"Failed to import phala_backend_vulkan: {exc}",
+        }
+
+    probe_res = phala_backend_vulkan.probe()
+    if not probe_res.get("ok"):
+        return {
+            "ok": False,
+            "status": "not_tested",
+            "backend": bid,
+            "reason_code": probe_res.get("reason_code"),
+            "message": probe_res.get("error") or "No usable Vulkan device found.",
+        }
+
+    times_ms: list[float] = []
+    try:
+        for _ in range(max(0, warmup)):
+            res = phala_backend_vulkan.run_self_test()
+            if not res.get("ok"):
+                return {
+                    "ok": False,
+                    "status": "fail",
+                    "backend": bid,
+                    "reason_code": res.get("reason_code") or "VULKAN_SELF_TEST_FAILED",
+                    "message": res.get("error") or "Warmup self-test failed.",
+                }
+
+        for _ in range(max(1, iters)):
+            t0 = time.perf_counter()
+            res = phala_backend_vulkan.run_self_test()
+            elapsed_ms = (time.perf_counter() - t0) * 1000.0
+            if not res.get("ok"):
+                return {
+                    "ok": False,
+                    "status": "fail",
+                    "backend": bid,
+                    "reason_code": res.get("reason_code") or "VULKAN_SELF_TEST_FAILED",
+                    "message": res.get("error") or "Benchmark self-test failed.",
+                }
+            times_ms.append(elapsed_ms)
+    finally:
+        phala_backend_vulkan.shutdown()
+
+    mean_ms = statistics.mean(times_ms)
+    std_ms = statistics.stdev(times_ms) if len(times_ms) > 1 else 0.0
+    return {
+        "ok": True,
+        "status": "pass",
+        "backend": bid,
+        "reason_code": None,
+        "warmup": warmup,
+        "iters": len(times_ms),
+        "mean_ms": mean_ms,
+        "std_ms": std_ms,
+        "min_ms": min(times_ms),
+        "max_ms": max(times_ms),
+        "message": (
+            f"Vulkan self-test benchmark ({len(times_ms)} iters): "
+            f"{mean_ms:.2f} ± {std_ms:.2f} ms (min {min(times_ms):.2f}, max {max(times_ms):.2f})"
+        ),
+    }
+

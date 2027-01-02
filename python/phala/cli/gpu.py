@@ -104,18 +104,41 @@ def cmd_list(_args: argparse.Namespace) -> int:
     return 0
 
 
-def cmd_test(_args: argparse.Namespace) -> int:
+def cmd_test(args: argparse.Namespace) -> int:
     if not discovery.has_gpu_extra():
         return _print_gpu_extra_hint("test")
-    sys.stderr.write("GPU kernel validation is scheduled for M33.\n")
-    return 1
+
+    from phala_gpu.diagnostics import run_gpu_test
+    result = run_gpu_test(backend_id=args.backend)
+    if args.json:
+        _emit_json(result)
+        return 0 if result["ok"] else 1
+
+    label = result["status"].upper().replace("_"," ")
+    stream = sys.stdout if result["ok"] else sys.stderr
+    stream.write(f"{label} {result['backend']}: {result['message']}\n")
+    return 0 if result["ok"] else 1
 
 
-def cmd_benchmark(_args: argparse.Namespace) -> int:
+def cmd_benchmark(args: argparse.Namespace) -> int:
     if not discovery.has_gpu_extra():
         return _print_gpu_extra_hint("benchmark")
-    sys.stderr.write("GPU benchmarking is deferred until a backend runtime exists.\n")
-    return 1
+
+    from phala_gpu.diagnostics import run_gpu_benchmark
+
+    result = run_gpu_benchmark(
+        backend_id=args.backend,
+        warmup=args.warmup,
+        iters=args.iters,
+    )
+    if args.json:
+        _emit_json(result)
+        return 0 if result["ok"] else 1
+
+    label = result["status"].upper().replace("_", " ")
+    stream = sys.stdout if result["ok"] else sys.stderr
+    stream.write(f"[{label}] {result['backend']}: {result['message']}\n")
+    return 0 if result["ok"] else 1
 
 def cmd_setup(args: argparse.Namespace) -> int:
     if args.backend in discovery.PLANNED_BACKENDS:
@@ -253,9 +276,25 @@ def register_subparser(
     p_setup.set_defaults(handler=cmd_setup)
 
     p_test = gpu_sub.add_parser("test", help="Validate GPU execution correctness.")
+    p_test.add_argument(
+        "--backend",
+        choices=discovery.ALL_BACKENDS,
+        default="vulkan",
+        help="Backend to test (default: vulkan).",
+    )
+    p_test.add_argument("--json", action="store_true", help="Emit JSON result.")
     p_test.set_defaults(handler=cmd_test)
 
     p_bench = gpu_sub.add_parser("benchmark", help="Benchmark GPU operations.")
+    p_bench.add_argument(
+        "--backend",
+        choices=discovery.ALL_BACKENDS,
+        default="vulkan",
+        help="Backend to benchmark (default: vulkan).",
+    )
+    p_bench.add_argument("--warmup", type=int, default=2, help="Warmup iterations.")
+    p_bench.add_argument("--iters", type=int, default=10, help="Timed iterations.")
+    p_bench.add_argument("--json", action="store_true", help="Emit JSON result.")
     p_bench.set_defaults(handler=cmd_benchmark)
 
     p_remove = gpu_sub.add_parser("remove", help="Uninstall an optional backend.")
