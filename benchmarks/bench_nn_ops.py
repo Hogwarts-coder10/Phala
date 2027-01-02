@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import platform
@@ -16,11 +17,15 @@ from typing import Any, Callable
 
 import numpy as np
 
-from phala import nn
+import phala
+from phala import _core, nn
 
 
 def _env_metadata() -> dict[str, Any]:
     return {
+        "phala_version": str(phala.__version__),
+        "phala_core_version": str(phala.core_version()),
+        "cpp_standard": str(_core.cpp_standard()),
         "python": sys.version.split()[0],
         "numpy": np.__version__,
         "platform": platform.platform(),
@@ -73,6 +78,11 @@ def _check_memory_growth(iters: int = 1000) -> dict[str, float]:
 
 
 def main() -> None:
+    default_out = f"benchmarks/results/nn_ops_v{phala.__version__}.json"
+    parser = argparse.ArgumentParser(description=f"Run Phala v{phala.__version__} nn op micro-benchmarks.")
+    parser.add_argument("--out", type=str, default=default_out, help="Path to save JSON benchmark results.")
+    args = parser.parse_args()
+
     rng = np.random.default_rng(42)
     results: dict[str, Any] = {
         "metadata": _env_metadata(),
@@ -134,11 +144,11 @@ def main() -> None:
     # 3. Memory leak smoke check
     results["memory"] = _check_memory_growth(iters=1000)
 
-    out_path = Path("benchmarks/results/m27_nn_ops_baseline.json")
+    out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(results, indent=2), encoding="utf-8")
 
-    print("=== phala.nn Micro-Benchmarks ===")
+    print(f"=== phala v{phala.__version__} nn Micro-Benchmarks ===")
     for name, stats in results["transfer_ops"].items():
         print(f"  {name:24s}  {stats['mean_ms']:.4f} ± {stats['std_ms']:.4f} ms")
     print()

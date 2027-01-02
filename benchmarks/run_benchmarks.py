@@ -2,7 +2,7 @@
 # Copyright (c) 2026 V SS Karthik
 
 """
-Phala v0.2.0 Benchmark Suite (Blueprint M17)
+Phala Benchmark Suite
 
 Measures:
   1. Environment stepping throughput (GridWorld, CartPole, MountainCar)
@@ -12,7 +12,7 @@ Measures:
   5. Zero-copy NumPy view vs. Python boundary crossing overhead
 
 Documents hardware, OS, compiler/C++ standard, Python/NumPy versions, and multi-run
-statistical summaries (mean, std, min, max, median) per PROJECT_BLUEPRINT.md Section 10.
+statistical summaries (mean, std, min, max, median).
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ import json
 import os
 import platform
 import statistics
-import sys
 import time
 from dataclasses import asdict, dataclass
 from typing import Callable
@@ -189,7 +188,7 @@ def run_all_benchmarks(runs: int = 7) -> tuple[dict[str, str], list[WorkloadResu
 
     results.append(benchmark_workload("Trainer.train() (chunk=100)", "Orchestration", bench_trainer_chunked_fit, runs=runs))
 
-    # 4. Linear Function Approximation (M10)
+    # 4. Linear Function Approximation
     def bench_linear_tilecoding_mountaincar() -> int:
         env = MountainCar(max_steps=200, seed=7)
         tc = TileCoding(env.observation_space.low, env.observation_space.high, tiles_per_dim=[8, 8], num_tilings=8)
@@ -267,8 +266,9 @@ def run_all_benchmarks(runs: int = 7) -> tuple[dict[str, str], list[WorkloadResu
 
 
 def format_markdown_report(meta: dict[str, str], results: list[WorkloadResult]) -> str:
+    version = meta["phala_version"]
     lines = [
-        "# Phala v0.2.0 Benchmark Report (M17)",
+        f"# Phala v{version} Benchmark Report",
         "",
         "## Environment & Build Metadata",
         "",
@@ -296,7 +296,7 @@ def format_markdown_report(meta: dict[str, str], results: list[WorkloadResult]) 
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run Phala v0.2.0 M17 performance benchmarks.")
+    parser = argparse.ArgumentParser(description=f"Run Phala v{phala.__version__} performance benchmarks.")
     parser.add_argument("--runs", type=int, default=7, help="Number of timed runs per workload.")
     parser.add_argument("--json-out", type=str, default="", help="Optional path to save JSON benchmark results.")
     parser.add_argument("--md-out", type=str, default="", help="Optional path to save Markdown benchmark report.")
@@ -318,3 +318,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

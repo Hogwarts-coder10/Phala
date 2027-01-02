@@ -1,0 +1,135 @@
+{
+  "metadata": {
+    "phala_version": "0.5.0",
+    "phala_core_version": "0.5.0",
+    "cpp_standard": "202002",
+    "python_version": "3.14.10",
+    "numpy_version": "2.5.5",
+    "os": "Linux 7.3.11-arch1-2",
+    "machine": "x86_64",
+    "processor": "unknown",
+    "cpu_count": "22"
+  },
+  "results": [
+    {
+      "name": "GridWorld (10x10) step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 42.205074142819804,
+      "std_ms": 0.46852989150012786,
+      "median_ms": 42.00268800013873,
+      "min_ms": 41.78592099992784,
+      "max_ms": 43.15415899986874,
+      "throughput_per_sec": 592345.8377398244
+    },
+    {
+      "name": "CartPole step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 45.18252928567433,
+      "std_ms": 0.3299210302820025,
+      "median_ms": 45.094750999851385,
+      "min_ms": 44.96458299990991,
+      "max_ms": 45.903570999826115,
+      "throughput_per_sec": 553311.2111084616
+    },
+    {
+      "name": "MountainCar step()",
+      "category": "Environment",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 44.12000542859979,
+      "std_ms": 0.10590923212586936,
+      "median_ms": 44.11277899998822,
+      "min_ms": 43.960629000139306,
+      "max_ms": 44.286490999866146,
+      "throughput_per_sec": 566636.3763363075
+    },
+    {
+      "name": "QLearning.fit() (1k eps)",
+      "category": "Tabular Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 9.159124714252746,
+      "std_ms": 0.07537761726383904,
+      "median_ms": 9.131870999908642,
+      "min_ms": 9.07987100003993,
+      "max_ms": 9.31346999982452,
+      "throughput_per_sec": 5162720.399081045
+    },
+    {
+      "name": "SARSALambda.fit() (1k eps)",
+      "category": "Tabular Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 11.809854428552821,
+      "std_ms": 0.08930041547050135,
+      "median_ms": 11.788533000071766,
+      "min_ms": 11.738415000081659,
+      "max_ms": 12.003698000171426,
+      "throughput_per_sec": 4079897.8760912926
+    },
+    {
+      "name": "PrioritizedSweeping.fit() (400 eps)",
+      "category": "Planning Agents",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 23.105114000080512,
+      "std_ms": 0.15448553438371754,
+      "median_ms": 23.056971000187332,
+      "min_ms": 22.972855000034542,
+      "max_ms": 23.417784999992364,
+      "throughput_per_sec": 615448.164417213
+    },
+    {
+      "name": "Trainer.train() (chunk=100)",
+      "category": "Orchestration",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 9.904043428605291,
+      "std_ms": 0.12517711639968818,
+      "median_ms": 9.856160000026648,
+      "min_ms": 9.808021000026201,
+      "max_ms": 10.179700000207959,
+      "throughput_per_sec": 4774413.63629591
+    },
+    {
+      "name": "SemiGradientSarsaLambda + TileCoding (MountainCar)",
+      "category": "Linear FA",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 16.286917857184694,
+      "std_ms": 0.17066337767108897,
+      "median_ms": 16.21409099993798,
+      "min_ms": 16.13155200016081,
+      "max_ms": 16.538622000098258,
+      "throughput_per_sec": 1902324.3238334614
+    },
+    {
+      "name": "SemiGradientSarsaLambda + RBFFeatures (CartPole)",
+      "category": "Linear FA",
+      "runs": 7,
+      "unit": "steps/sec",
+      "mean_ms": 38.38895857139895,
+      "std_ms": 0.3764025790926733,
+      "median_ms": 38.15819099986584,
+      "min_ms": 38.10039199993298,
+      "max_ms": 39.05502199995681,
+      "throughput_per_sec": 304488.59346522344
+    },
+    {
+      "name": "Zero-copy agent.weights view (50k reads)",
+      "category": "Memory Boundary",
+      "runs": 7,
+      "unit": "reads/sec",
+      "mean_ms": 23.657037857154656,
+      "std_ms": 0.4244979469090383,
+      "median_ms": 23.721674999933384,
+      "min_ms": 22.77025900002627,
+      "max_ms": 24.164336000012554,
+      "throughput_per_sec": 2113535.9507774715
+    }
+  ]
+}

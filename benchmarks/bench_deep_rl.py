@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (c) 2026 V SS Karthik
 
-"""End-to-end CartPole throughput & convergence benchmark for M27."""
+"""End-to-end CartPole throughput & convergence benchmark for Phala deep RL agents."""
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import platform
@@ -15,6 +16,8 @@ from typing import Any, Callable
 
 import numpy as np
 
+import phala
+from phala import _core
 from phala.agents import (
     A2C,
     A2CConfig,
@@ -30,6 +33,9 @@ from phala.env import CartPole
 
 def _env_metadata() -> dict[str, Any]:
     return {
+        "phala_version": str(phala.__version__),
+        "phala_core_version": str(phala.core_version()),
+        "cpp_standard": str(_core.cpp_standard()),
         "python": sys.version.split()[0],
         "numpy": np.__version__,
         "platform": platform.platform(),
@@ -108,7 +114,12 @@ def _run_agent(
 
 
 def main() -> None:
-    print("=== Phala M27 Deep RL Baseline (CartPole) ===")
+    default_out = f"benchmarks/results/deep_rl_v{phala.__version__}.json"
+    parser = argparse.ArgumentParser(description=f"Run Phala v{phala.__version__} deep RL benchmarks.")
+    parser.add_argument("--out", type=str, default=default_out, help="Path to save JSON benchmark results.")
+    args = parser.parse_args()
+
+    print(f"=== Phala v{phala.__version__} Deep RL Baseline (CartPole) ===")
     benchmarks = [
         (
             "DQN",
@@ -190,7 +201,7 @@ def main() -> None:
         "metadata": _env_metadata(),
         "results": agent_results,
     }
-    out_path = Path("benchmarks/results/m27_baseline.json")
+    out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(f"\nSaved -> {out_path}")
